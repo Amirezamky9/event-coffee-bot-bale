@@ -342,4 +342,3 @@ def test_package_markup_edge_cases_and_zero_percent():
         package_markups=None,
     )
     assert p_none.get_markup(250) == 0
-

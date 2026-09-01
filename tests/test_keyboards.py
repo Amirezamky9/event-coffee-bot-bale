@@ -19,9 +19,7 @@ def _collect_cb(markup) -> list[str]:
 
 
 def test_product_detail_payloads_encode_weight_selection():
-    mark = kb.product_detail(
-        pid=42, weights=["250", "500", "1000"], weight="500", qty=3
-    )
+    mark = kb.product_detail(pid=42, weights=["250", "500", "1000"], weight="500", qty=3)
     payloads = _collect_cb(mark)
     # selection buttons encode pid:weight:qty
     assert "pd:42:500:3" in payloads
@@ -35,8 +33,10 @@ def test_product_detail_payloads_encode_weight_selection():
 
 def test_payloads_ascii_and_under_64_bytes():
     mark = kb.product_detail(
-        pid=123456, weights=["250", "500", "1000", "2000"],
-        weight="2000", qty=20,
+        pid=123456,
+        weights=["250", "500", "1000", "2000"],
+        weight="2000",
+        qty=20,
     )
     for cb in _collect_cb(mark):
         assert cb.isascii(), f"non-ascii callback: {cb!r}"
@@ -45,12 +45,11 @@ def test_payloads_ascii_and_under_64_bytes():
 
 # --- D1: explicit-row structure (regression for the cumulative-adjust bug) ---
 
+
 @pytest.mark.parametrize("n_weights", [1, 2, 3, 4, 5, 6])
 def test_product_detail_rows_are_explicit(n_weights):
     weights = [str(w) for w in range(1, n_weights + 1)]
-    mark = kb.product_detail(
-        pid=9, weights=weights, weight=weights[-1], qty=1
-    )
+    mark = kb.product_detail(pid=9, weights=weights, weight=weights[-1], qty=1)
     rows = mark.inline_keyboard
     n_weight_rows = (n_weights + 2) // 3
 
@@ -81,9 +80,7 @@ def test_product_detail_rows_are_explicit(n_weights):
 
 def test_product_detail_qty_order_stays_left_to_right():
     """The complaint: «➖ وسط شته» — minus must be leftmost, plus rightmost."""
-    mark = kb.product_detail(
-        pid=1, weights=["250"], weight="250", qty=5
-    )
+    mark = kb.product_detail(pid=1, weights=["250"], weight="250", qty=5)
     qty_row = mark.inline_keyboard[1]  # weights row = index 0, qty = index 1
     cb = [btn.callback_data for btn in qty_row]
     assert cb[0].startswith("pd:1:250:4")  # dec
@@ -92,9 +89,7 @@ def test_product_detail_qty_order_stays_left_to_right():
 
 
 def test_product_detail_no_grind_skips_grind_row():
-    mark = kb.product_detail(
-        pid=1, weights=["250"], weight="250", qty=1
-    )
+    mark = kb.product_detail(pid=1, weights=["250"], weight="250", qty=1)
     rows = mark.inline_keyboard
     # weight row(1) → qty row → add row → back row: no grind row
     assert len(rows) == 4
@@ -102,6 +97,7 @@ def test_product_detail_no_grind_skips_grind_row():
 
 
 # --- D1: other keyboards must stay row-stable under growth -------------------
+
 
 def test_cart_view_rows_explicit_per_item():
     """Each cart item occupies TWO rows: a full-width label row then a
@@ -138,12 +134,8 @@ def test_admin_products_keyboard_paginates_over_8():
     assert len(rows[0]) == 1
     assert len(rows[7]) == 1
     # nav controls (prev/next) are own rows; add & back never merge onto a product
-    assert any(
-        b.callback_data == "admin:plist:page:2" for row in rows for b in row
-    )
-    assert any(
-        b.callback_data == "admin:add_product" for row in rows for b in row
-    )
+    assert any(b.callback_data == "admin:plist:page:2" for row in rows for b in row)
+    assert any(b.callback_data == "admin:add_product" for row in rows for b in row)
 
 
 def test_admin_products_keyboard_single_page_has_no_nav():
@@ -174,9 +166,7 @@ def test_cart_empty_state():
 
 
 def test_pagination_payloads():
-    mark = kb.catalog_page(
-        [{"id": 1, "name": "x", "active": True}] * 5, page=2, total_pages=3
-    )
+    mark = kb.catalog_page([{"id": 1, "name": "x", "active": True}] * 5, page=2, total_pages=3)
     payloads = _collect_cb(mark)
     assert "catalog:page:1" in payloads
     assert "catalog:page:3" in payloads
@@ -202,6 +192,7 @@ def test_payment_prompt_keyboard_has_copy_card_button():
 
 # --- back / cancel navigation (F2) -------------------------------------------
 
+
 def _buttons(markup) -> list[tuple[str, str]]:
     """Return (text, callback_data) for every non-copy-text button."""
     return [
@@ -218,9 +209,7 @@ def test_catalog_page_has_back_to_menu():
 
 
 def test_product_detail_has_back_to_catalog():
-    mark = kb.product_detail(
-        pid=1, weights=["250"], weight="250", qty=1
-    )
+    mark = kb.product_detail(pid=1, weights=["250"], weight="250", qty=1)
     assert (kb.texts.BACK_TO_CATALOG, kb.BACK_CATALOG) in _buttons(mark)
 
 
@@ -262,10 +251,10 @@ def test_admin_sub_screens_have_back_to_admin_menu():
         kb.admin_order_detail_keyboard(1),
         kb.admin_confirm_keyboard("app", 1),
     ):
-        assert (
-            (kb.texts.BACK_ADMIN, kb.ADMIN_BACK_MENU) in _buttons(mark)
-            or ("‹ بازگشت به لیست محصولات", kb.ADMIN_PRODUCTS) in _buttons(mark)
-        ), mark
+        assert (kb.texts.BACK_ADMIN, kb.ADMIN_BACK_MENU) in _buttons(mark) or (
+            "‹ بازگشت به لیست محصولات",
+            kb.ADMIN_PRODUCTS,
+        ) in _buttons(mark), mark
 
 
 def test_admin_status_keyboard_has_cancel_back():

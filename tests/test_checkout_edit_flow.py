@@ -149,6 +149,7 @@ async def _make_rejected_order(seeded, user_id: int = 42) -> Order:
 
 # --- D2: edit ONE field → straight back to summary ---------------------------
 
+
 async def test_render_cart_formats_total(monkeypatch, seeded):
     await _seed_cart(seeded)
     rendered = []
@@ -227,6 +228,7 @@ async def test_edit_rejects_invalid_new_phone_stays_in_state(seeded):
 
 # --- D3: resubmit notifies each admin ----------------------------------------
 
+
 async def test_resubmit_notifies_each_admin(seeded, monkeypatch):
     order = await _make_rejected_order(seeded)
     fake = _FakeBot()
@@ -274,9 +276,6 @@ async def test_reject_notice_contains_support_contact(seeded, monkeypatch):
     markup = kw.get("reply_markup")
     assert markup is not None
     payloads = [
-        btn.callback_data
-        for row in markup.inline_keyboard
-        for btn in row
-        if btn.callback_data
+        btn.callback_data for row in markup.inline_keyboard for btn in row if btn.callback_data
     ]
     assert f"payment:resubmit:{order.id}" in payloads

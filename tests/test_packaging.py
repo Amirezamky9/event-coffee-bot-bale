@@ -97,11 +97,7 @@ def test_docker_run_default_no_recursion(tmp_path: Path) -> None:
     mock_bin.mkdir(parents=True, exist_ok=True)
     log_file = tmp_path / "docker_calls.log"
     mock_docker = mock_bin / "docker"
-    mock_docker.write_text(
-        f"#!/usr/bin/env bash\n"
-        f"echo \"$*\" >> \"{log_file}\"\n"
-        f"exit 0\n"
-    )
+    mock_docker.write_text(f'#!/usr/bin/env bash\necho "$*" >> "{log_file}"\nexit 0\n')
     mock_docker.chmod(0o755)
 
     # Run docker-run.sh up with default DOCKER (unspecified -> default DOCKER=docker)
@@ -125,6 +121,3 @@ def test_docker_run_default_no_recursion(tmp_path: Path) -> None:
     assert any("network inspect evcoffee-v2-net" in call for call in recorded_calls)
     # Secret-safe: dev password or env values must not be dumped
     assert "event_dev_pw" not in res.stderr and "event_dev_pw" not in res.stdout
-
-
-

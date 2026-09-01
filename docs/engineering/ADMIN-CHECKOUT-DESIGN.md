@@ -62,18 +62,30 @@ class Product(Base):
 
     # Pricing
     base_price_per_kg: Mapped[int] = mapped_column(Integer, default=1000000, nullable=False)
-    price: Mapped[int | None] = mapped_column(Integer, nullable=True) # Legacy read-only snapshot
-    weight_variants: Mapped[list[int]] = mapped_column(JSON, default=list, nullable=False) # e.g. [250, 500, 1000]
+    price: Mapped[int | None] = mapped_column(Integer, nullable=True)  # Legacy read-only snapshot
+    weight_variants: Mapped[list[int]] = mapped_column(
+        JSON, default=list, nullable=False
+    )  # e.g. [250, 500, 1000]
 
     # 4-Component Inventory (in integer grams)
-    stock_grams: Mapped[int] = mapped_column(Integer, default=0, nullable=False) # Total Physical Registered
-    admin_held_grams: Mapped[int] = mapped_column(Integer, default=0, nullable=False) # Admin-held manual buffer
-    order_reserved_grams: Mapped[int] = mapped_column(Integer, default=0, nullable=False) # Active 'new' checkout holds
-    sold_grams: Mapped[int] = mapped_column(Integer, default=0, nullable=False) # Finalized 'paid' sales
+    stock_grams: Mapped[int] = mapped_column(
+        Integer, default=0, nullable=False
+    )  # Total Physical Registered
+    admin_held_grams: Mapped[int] = mapped_column(
+        Integer, default=0, nullable=False
+    )  # Admin-held manual buffer
+    order_reserved_grams: Mapped[int] = mapped_column(
+        Integer, default=0, nullable=False
+    )  # Active 'new' checkout holds
+    sold_grams: Mapped[int] = mapped_column(
+        Integer, default=0, nullable=False
+    )  # Finalized 'paid' sales
 
     image_file_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    grind_option: Mapped[str | None] = mapped_column(String(32), nullable=True) # Legacy read-only snapshot
+    grind_option: Mapped[str | None] = mapped_column(
+        String(32), nullable=True
+    )  # Legacy read-only snapshot
 
     __table_args__ = (
         CheckConstraint("stock_grams >= 0", name="ck_products_stock_nonnegative"),
@@ -94,6 +106,7 @@ class Product(Base):
 def available_grams(self) -> int:
     """Free capacity available for customer checkout orders."""
     return self.stock_grams - self.admin_held_grams - self.sold_grams - self.order_reserved_grams
+
 
 @property
 def physical_on_hand_grams(self) -> int:

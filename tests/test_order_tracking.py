@@ -67,6 +67,7 @@ def _capture_edit_text(monkeypatch, bodies: list[str]):
 
 # --- O1: customer order list + detail -----------------------------------------
 
+
 async def test_my_orders_lists_only_own_with_status_label(seeded, monkeypatch):
     await _make_order(seeded, user_id=1)
     await _make_order(seeded, user_id=1)
@@ -123,6 +124,7 @@ async def test_order_detail_refuses_other_users_order(seeded):
 
 
 # --- C2: payment-limit handler guards -----------------------------------------
+
 
 def _fsm(user_id: int = 42):
     from aiogram.fsm.context import FSMContext
@@ -305,7 +307,6 @@ async def test_payment_resubmit_success_notifies_once_and_mutates(seeded, monkey
         assert order.status == "new"
 
 
-
 async def test_show_help_callback_edits_to_full_help(monkeypatch):
     bodies: list[str] = []
     keyboards_used = []
@@ -323,9 +324,7 @@ async def test_show_help_callback_edits_to_full_help(monkeypatch):
     assert "نحوه سفارش" in bodies[0]
     assert keyboards_used[0] is not None
     btns = [
-        (btn.text, btn.callback_data)
-        for row in keyboards_used[0].inline_keyboard
-        for btn in row
+        (btn.text, btn.callback_data) for row in keyboards_used[0].inline_keyboard for btn in row
     ]
     assert ("☕ مشاهده محصولات", "menu:catalog") in btns
     assert ("🏠 منوی اصلی", "nav:home") in btns

@@ -66,8 +66,10 @@ def _buttons(markup) -> list[tuple[str, str]]:
 def _patch_admin(monkeypatch):
     fake = _FakeSettings()
     monkeypatch.setattr(manager_mod, "get_settings", lambda: fake)
+
     async def fake_edit(call, text, markup=None, **kwargs):
         call.edited.append((text, {"reply_markup": markup, **kwargs}))
+
     monkeypatch.setattr(manager_mod, "edit_text", fake_edit)
 
 
@@ -112,7 +114,9 @@ def test_customer_list_has_real_search_callback():
 def test_search_keyboard_keeps_query_context_and_back():
     markup = kb.admin_customer_search_keyboard(
         [{"tg_id": 123456, "display_name": "علی رضایی", "phone": "09123456789"}],
-        query="علی", page=1, total_pages=2,
+        query="علی",
+        page=1,
+        total_pages=2,
     )
     callbacks = [cb for _, cb in _buttons(markup)]
     assert "admin:user:123456" in callbacks
@@ -147,8 +151,10 @@ async def test_search_service_paginates_and_clamps(db):
 async def test_search_service_is_parameterized_and_paged(db):
     await _users(db)
     queries: list[str] = []
+
     def before_cursor_execute(conn, cursor, statement, parameters, context, executemany):
         queries.append(statement)
+
     event.listen(db.engine.sync_engine, "before_cursor_execute", before_cursor_execute)
     try:
         async with db.session() as session:
@@ -169,11 +175,7 @@ async def test_search_start_prompt_and_cancel_return_to_customer_context(db):
     await manager_mod.admin_customer_search_cancel(msg, ctx, db)
     assert await ctx.get_state() is None
     assert msg.sent[-1][1]["reply_markup"] is not None
-    cbs = [
-        b.callback_data
-        for row in msg.sent[-1][1]["reply_markup"].inline_keyboard
-        for b in row
-    ]
+    cbs = [b.callback_data for row in msg.sent[-1][1]["reply_markup"].inline_keyboard for b in row]
     assert "admin:customer_search" in cbs
     assert kb.ADMIN_BACK_MENU in cbs
 
@@ -238,7 +240,5 @@ async def test_search_cancel_restores_real_paginated_customer_list(db):
         if b.callback_data is not None
     ]
     assert "admin:clist:page:2" in callbacks
-    assert ("🔎 جست‌وجوی مشتری", "admin:customer_search") in _buttons(
-        kwargs["reply_markup"]
-    )
+    assert ("🔎 جست‌وجوی مشتری", "admin:customer_search") in _buttons(kwargs["reply_markup"])
     assert kb.ADMIN_BACK_MENU in callbacks

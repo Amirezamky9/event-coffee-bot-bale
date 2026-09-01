@@ -63,6 +63,7 @@ def _collect_callbacks(markup: Any) -> list[str]:
 # 1. Product Detail Keyboard & Callbacks (No Grind in New UX)
 # ==============================================================================
 
+
 def test_product_detail_has_no_grind_row_and_payload_is_4_parts():
     mark = kb.product_detail(pid=10, weights=[250, 500, 1000], weight="250", qty=2)
     payloads = _collect_callbacks(mark)
@@ -94,6 +95,7 @@ def test_product_detail_payloads_ascii_under_64_bytes():
 # 2. Texts & Welcome Copy (No Grind mentions)
 # ==============================================================================
 
+
 def test_welcome_and_help_texts_have_no_grind():
     assert "نوع آسیاب" not in texts.WELCOME
     assert "آسیاب" not in texts.WELCOME
@@ -103,6 +105,7 @@ def test_welcome_and_help_texts_have_no_grind():
 # ==============================================================================
 # 3. Customer Product Selection & Backward-Compatible Callback Handling
 # ==============================================================================
+
 
 async def test_product_view_and_select_renders_without_grind(seeded, monkeypatch):
     rendered: list[tuple[str, Any]] = []
@@ -165,6 +168,7 @@ async def test_legacy_5_part_cart_add_callback_handled_safely(seeded, monkeypatc
 # 4. Cart Rendering: New Items (No Grind) vs Legacy Items (Human-Readable Read-Only)
 # ==============================================================================
 
+
 def test_cart_line_renders_clean_without_grind_for_new_items():
     new_item = {
         "id": 1,
@@ -220,6 +224,7 @@ def test_cart_view_keyboard_labels_new_vs_legacy_items():
 # ==============================================================================
 # 5. Order Checkout and Legacy Order Display
 # ==============================================================================
+
 
 async def test_checkout_creates_order_without_grind_and_displays_clean(seeded, monkeypatch):
     async with seeded.session() as session:
@@ -308,6 +313,7 @@ async def test_legacy_order_with_grind_displays_human_readable(seeded, monkeypat
 # ==============================================================================
 # 6. Admin Cancel Context Routing (Goal A)
 # ==============================================================================
+
 
 async def test_admin_cancel_in_product_edit_returns_to_product_detail(seeded, monkeypatch):
     monkeypatch.setattr("app.config.Settings.is_admin", lambda self, uid: uid == 99)

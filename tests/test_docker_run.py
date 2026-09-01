@@ -1,4 +1,5 @@
 """Tests for Dockerfile HEALTHCHECK and docker-run.sh command construction and safety."""
+
 from __future__ import annotations
 
 import os

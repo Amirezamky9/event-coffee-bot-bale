@@ -1,4 +1,5 @@
 """Tests for Increment 1: App Heartbeat Collector & Internal Health Server."""
+
 from __future__ import annotations
 
 import asyncio
@@ -122,7 +123,6 @@ def test_heartbeat_collector_freshness_rules() -> None:
     assert collector.is_healthy(now=t4) is True
 
     # 9. Past updates do not require continuous traffic: bot remains healthy during idle periods
-
 
 
 @pytest.mark.asyncio

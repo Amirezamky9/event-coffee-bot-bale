@@ -1,4 +1,5 @@
 """Tests for app.health_probe and Dockerfile / docker-run.sh configuration."""
+
 from __future__ import annotations
 
 import http.server

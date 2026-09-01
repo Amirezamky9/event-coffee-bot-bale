@@ -134,9 +134,7 @@ async def test_reservation_at_order_creation_snapshots_allocated_grams(inventory
         assert ord_obj.total == 2 * expected_unit_price
 
         # Check OrderItems
-        items = (
-            await session.scalars(select(OrderItem).where(OrderItem.order_id == oid))
-        ).all()
+        items = (await session.scalars(select(OrderItem).where(OrderItem.order_id == oid))).all()
         assert len(items) == 1
         assert items[0].product_id == pid
         assert items[0].qty == 2
@@ -197,9 +195,7 @@ async def test_insufficient_stock_fails_atomically_and_preserves_cart(inventory_
         assert await session.scalar(select(func.count(OrderEvent.id))) == 0
 
         # Cart is intact
-        cart_items = (
-            await session.scalars(select(CartItem).where(CartItem.user_id == 20))
-        ).all()
+        cart_items = (await session.scalars(select(CartItem).where(CartItem.user_id == 20))).all()
         assert len(cart_items) == 1
         assert cart_items[0].qty == 2
 
@@ -327,9 +323,7 @@ async def test_admin_reject_releases_reservation_once(inventory_db):
         oid = order.id
 
     async with inventory_db.session() as session:
-        rejected = await purchase.reject_payment(
-            session, oid, "فیش ناخوانا است", admin_id=999
-        )
+        rejected = await purchase.reject_payment(session, oid, "فیش ناخوانا است", admin_id=999)
         assert rejected.status == purchase.STATUS_REJECTED
         assert rejected.allocated_grams == 0
 
@@ -638,9 +632,7 @@ async def test_concurrent_checkout_for_last_package_allows_one_winner(inventory_
                 address="آدرس",
             )
 
-    results = await asyncio.gather(
-        _try_checkout(101), _try_checkout(102), return_exceptions=True
-    )
+    results = await asyncio.gather(_try_checkout(101), _try_checkout(102), return_exceptions=True)
     orders = [r for r in results if isinstance(r, Order)]
     exceptions = [r for r in results if isinstance(r, Exception)]
 
@@ -707,9 +699,7 @@ async def test_rollback_on_midway_failure_preserves_product_and_cart(inventory_d
 
         # Cart still exists
         assert (
-            await session.scalar(
-                select(func.count(CartItem.id)).where(CartItem.user_id == 110)
-            )
+            await session.scalar(select(func.count(CartItem.id)).where(CartItem.user_id == 110))
             == 1
         )
 
@@ -743,9 +733,7 @@ async def test_legacy_unconfigured_product_fails_closed_in_checkout(inventory_db
         assert await session.scalar(select(func.count(Order.id))) == 0
         # Cart preserved
         assert (
-            await session.scalar(
-                select(func.count(CartItem.id)).where(CartItem.user_id == 120)
-            )
+            await session.scalar(select(func.count(CartItem.id)).where(CartItem.user_id == 120))
             == 1
         )
 

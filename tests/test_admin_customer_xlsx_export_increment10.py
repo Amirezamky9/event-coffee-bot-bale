@@ -286,17 +286,19 @@ async def test_export_normalizes_legacy_and_international_phones(db):
     Formula injection prefixes on phone values must remain neutralized.
     """
     async with db.session() as session:
-        session.add_all([
-            User(tg_id=1, display_name="User Plus98", phone="+98 912 345 6789"),
-            User(tg_id=2, display_name="User 0098", phone="00989123456788"),
-            User(tg_id=3, display_name="User 98", phone="989123456787"),
-            User(tg_id=4, display_name="User 9xx", phone="9123456786"),
-            User(tg_id=5, display_name="User Persian", phone="۰۹۱۲۳۴۵۶۷۸۵"),
-            User(tg_id=6, display_name="User AlreadyNorm", phone="09123456784"),
-            User(tg_id=7, display_name="User Invalid", phone="unknown-phone"),
-            User(tg_id=8, display_name="User None", phone=None),
-            User(tg_id=9, display_name="User MaliciousPhone", phone="=+989123456781"),
-        ])
+        session.add_all(
+            [
+                User(tg_id=1, display_name="User Plus98", phone="+98 912 345 6789"),
+                User(tg_id=2, display_name="User 0098", phone="00989123456788"),
+                User(tg_id=3, display_name="User 98", phone="989123456787"),
+                User(tg_id=4, display_name="User 9xx", phone="9123456786"),
+                User(tg_id=5, display_name="User Persian", phone="۰۹۱۲۳۴۵۶۷۸۵"),
+                User(tg_id=6, display_name="User AlreadyNorm", phone="09123456784"),
+                User(tg_id=7, display_name="User Invalid", phone="unknown-phone"),
+                User(tg_id=8, display_name="User None", phone=None),
+                User(tg_id=9, display_name="User MaliciousPhone", phone="=+989123456781"),
+            ]
+        )
         await session.commit()
 
     async with db.session() as session:
@@ -356,4 +358,3 @@ async def test_admin_export_handler_send_document_failure_is_handled_cleanly(db)
     sent_text = call.message.answer.call_args[0][0]
     assert "خطا" in sent_text
     assert "Telegram network connection timeout" not in sent_text
-
