@@ -217,12 +217,12 @@ def test_cron_target_lifecycle_uses_bale_target_and_preserves_unrelated_crontab(
     target_dir = tmp_path / "cron.d"
     target_dir.mkdir()
     crontab_storage = tmp_path / "current_user_crontab"
-    crontab_storage.write_text(
-        "15 6 * * * /usr/bin/unrelated-job.sh\n", encoding="utf-8"
-    )
+    crontab_storage.write_text("15 6 * * * /usr/bin/unrelated-job.sh\n", encoding="utf-8")
 
     mock_docker = mock_bin_dir / "docker"
-    mock_docker.write_text("#!/bin/sh\nif [ \"$1\" = \"info\" ]; then exit 0; fi\nexit 0\n", encoding="utf-8")
+    mock_docker.write_text(
+        '#!/bin/sh\nif [ "$1" = "info" ]; then exit 0; fi\nexit 0\n', encoding="utf-8"
+    )
     mock_docker.chmod(0o755)
     mock_crontab = mock_bin_dir / "crontab"
     mock_crontab.write_text(
@@ -270,7 +270,10 @@ exit 1
 
     install = subprocess.run(
         ["bash", str(INSTALL_SH), "install", "--mode", "crond"],
-        cwd=str(REPO_ROOT), env=env, capture_output=True, text=True
+        cwd=str(REPO_ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
     )
     assert install.returncode == 0, install.stderr
     target = Path(env["CRON_D_TARGET"])
@@ -279,8 +282,7 @@ exit 1
     assert crontab_storage.read_text(encoding="utf-8") == "15 6 * * * /usr/bin/unrelated-job.sh\n"
 
     status = subprocess.run(
-        ["bash", str(STATUS_SH)],
-        cwd=str(REPO_ROOT), env=env, capture_output=True, text=True
+        ["bash", str(STATUS_SH)], cwd=str(REPO_ROOT), env=env, capture_output=True, text=True
     )
     assert status.returncode == 0
     scheduler_section = status.stdout.split("[5] Operations Scheduler Status:")[1].split("[6]")[0]
@@ -289,14 +291,16 @@ exit 1
 
     dry_run = subprocess.run(
         ["bash", str(UNINSTALL_SH), "--dry-run"],
-        cwd=str(REPO_ROOT), env=env, capture_output=True, text=True
+        cwd=str(REPO_ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
     )
     assert dry_run.returncode == 0
     assert env["CRON_D_TARGET"] in dry_run.stdout
 
     uninstall = subprocess.run(
-        ["bash", str(UNINSTALL_SH)],
-        cwd=str(REPO_ROOT), env=env, capture_output=True, text=True
+        ["bash", str(UNINSTALL_SH)], cwd=str(REPO_ROOT), env=env, capture_output=True, text=True
     )
     assert uninstall.returncode == 0, uninstall.stderr
     assert not target.exists()
