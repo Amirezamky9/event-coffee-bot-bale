@@ -22,7 +22,7 @@ DOCKER=/tmp/dockerex/docker ./docker-run-bale.sh down # stop bot (database kept)
 ```
 
 `docker-run-bale.sh` creates a project network, a Postgres 16 container on
-`localhost:15439` (non-root user `event`), waits for `pg_isready`, builds the
+`localhost:15440` (non-root user `event`), waits for `pg_isready`, builds the
 bot image (non-root runtime), and starts the bot with long polling.
 
 ## Database volume compatibility
