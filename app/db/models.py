@@ -137,7 +137,9 @@ class Product(Base):
     @property
     def available_grams(self) -> int:
         """Free capacity available for customer checkout orders."""
-        return self.stock_grams - self.admin_held_grams - self.sold_grams - self.order_reserved_grams
+        return (
+            self.stock_grams - self.admin_held_grams - self.sold_grams - self.order_reserved_grams
+        )
 
     @property
     def physical_on_hand_grams(self) -> int:
@@ -190,9 +192,7 @@ class Order(Base):
     tracking_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Snapshot of the shipping/customer fields at checkout time. Kept on the
     # order so admins see delivery info even if the profile later changes.
-    shipping: Mapped[dict[str, str]] = mapped_column(
-        JSON, nullable=False, default=dict
-    )
+    shipping: Mapped[dict[str, str]] = mapped_column(JSON, nullable=False, default=dict)
     payment_method: Mapped[str] = mapped_column(String(24), nullable=False, default="c2c")
     bale_transaction_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     bale_invoice_payload: Mapped[str | None] = mapped_column(String(128), nullable=True)
@@ -234,9 +234,7 @@ class Order(Base):
 
 class OrderItem(Base):
     __tablename__ = "order_items"
-    __table_args__ = (
-        Index("idx_order_items_order_id", "order_id"),
-    )
+    __table_args__ = (Index("idx_order_items_order_id", "order_id"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     order_id: Mapped[int] = mapped_column(
@@ -262,9 +260,7 @@ class OrderItem(Base):
 
 class OrderEvent(Base):
     __tablename__ = "order_events"
-    __table_args__ = (
-        Index("idx_order_events_order_id", "order_id", "id"),
-    )
+    __table_args__ = (Index("idx_order_events_order_id", "order_id", "id"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     order_id: Mapped[int] = mapped_column(
@@ -284,9 +280,7 @@ class OrderEvent(Base):
 
 class PaymentReceipt(Base):
     __tablename__ = "payment_receipts"
-    __table_args__ = (
-        Index("idx_payment_receipts_order_id", "order_id"),
-    )
+    __table_args__ = (Index("idx_payment_receipts_order_id", "order_id"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     # NOT unique — a customer may re-submit a receipt after a rejection, and

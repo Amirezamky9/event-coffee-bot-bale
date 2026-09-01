@@ -103,13 +103,9 @@ def product_detail(
 
     # qty row — minus, number, plus (EXACTLY this order)
     kb.row(
-        InlineKeyboardButton(
-            text="➖", callback_data=f"pd:{pid}:{weight}:{max(1, qty - 1)}"
-        ),
+        InlineKeyboardButton(text="➖", callback_data=f"pd:{pid}:{weight}:{max(1, qty - 1)}"),
         InlineKeyboardButton(text=f"{qty}", callback_data="pd:noop"),
-        InlineKeyboardButton(
-            text="➕", callback_data=f"pd:{pid}:{weight}:{min(max_qty, qty + 1)}"
-        ),
+        InlineKeyboardButton(text="➕", callback_data=f"pd:{pid}:{weight}:{min(max_qty, qty + 1)}"),
     )
 
     # action rows — each full width on its own row
@@ -124,9 +120,7 @@ def product_detail(
 
 def _weight_button(pid: int, w: Any, weight: str, qty: int) -> InlineKeyboardButton:
     mark = "☑" if str(w) == weight else ""
-    return InlineKeyboardButton(
-        text=f"{mark} {w}g", callback_data=f"pd:{pid}:{w}:{qty}"
-    )
+    return InlineKeyboardButton(text=f"{mark} {w}g", callback_data=f"pd:{pid}:{w}:{qty}")
 
 
 def _item_cb(prefix: str, cart_item_id: int) -> str:
@@ -159,9 +153,7 @@ def cart_view(items: list[dict[str, Any]], total: int, empty: bool) -> InlineKey
         # Row B — controls: [−][تعداد][+][🗑]
         kb.row(
             InlineKeyboardButton(text="➖ کاهش", callback_data=_back_cb("dec", item["id"])),
-            InlineKeyboardButton(
-                text=str(item["qty"]), callback_data=f"cart:noop:{item['id']}"
-            ),
+            InlineKeyboardButton(text=str(item["qty"]), callback_data=f"cart:noop:{item['id']}"),
             InlineKeyboardButton(text="➕ افزایش", callback_data=_back_cb("inc", item["id"])),
             InlineKeyboardButton(text="🗑 حذف", callback_data=_back_cb("rem", item["id"])),
         )
@@ -199,9 +191,7 @@ def order_detail_keyboard(
 ) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     kb.row(
-        InlineKeyboardButton(
-            text=texts.ORDERS_LIST_REFRESH, callback_data=f"my:detail:{order_id}"
-        )
+        InlineKeyboardButton(text=texts.ORDERS_LIST_REFRESH, callback_data=f"my:detail:{order_id}")
     )
     kb.row(InlineKeyboardButton(text=texts.BACK_TO_MY_ORDERS, callback_data=MENU_ORDERS))
     kb.row(InlineKeyboardButton(text=texts.BACK_TO_MENU, callback_data=BACK_HOME))
@@ -386,14 +376,10 @@ def admin_customer_orders_keyboard(
     if total_pages > 1:
         nav = InlineKeyboardBuilder()
         if page > 1:
-            nav.button(
-                text="‹ قبلی", callback_data=f"admin:uorders:{tg_id}:page:{page - 1}"
-            )
+            nav.button(text="‹ قبلی", callback_data=f"admin:uorders:{tg_id}:page:{page - 1}")
         nav.button(text=f"{page}/{total_pages}", callback_data=f"admin:uorders:{tg_id}:noop")
         if page < total_pages:
-            nav.button(
-                text="بعدی ›", callback_data=f"admin:uorders:{tg_id}:page:{page + 1}"
-            )
+            nav.button(text="بعدی ›", callback_data=f"admin:uorders:{tg_id}:page:{page + 1}")
         nav.adjust(3)
         kb.attach(nav)
     kb.row(
@@ -549,14 +535,10 @@ def admin_orders_keyboard(
         nav = InlineKeyboardBuilder()
         suffix = f":{status}" if status else ""
         if page > 1:
-            nav.button(
-                text="‹ قبلی", callback_data=f"admin:olist:page:{page - 1}{suffix}"
-            )
+            nav.button(text="‹ قبلی", callback_data=f"admin:olist:page:{page - 1}{suffix}")
         nav.button(text=f"{page}/{total_pages}", callback_data="admin:olist:noop")
         if page < total_pages:
-            nav.button(
-                text="بعدی ›", callback_data=f"admin:olist:page:{page + 1}{suffix}"
-            )
+            nav.button(text="بعدی ›", callback_data=f"admin:olist:page:{page + 1}{suffix}")
         nav.adjust(3)
         kb.attach(nav)
     kb.row(InlineKeyboardButton(text=texts.BACK_ADMIN, callback_data=ADMIN_BACK_MENU))

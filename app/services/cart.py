@@ -76,9 +76,7 @@ async def inc(session: AsyncSession, cart_item_id: int, user_id: int) -> None:
 async def dec(session: AsyncSession, cart_item_id: int, user_id: int) -> None:
     """Decrement; drop the line at qty <= 0."""
     item = await session.scalar(
-        select(CartItem).where(
-            CartItem.id == cart_item_id, CartItem.user_id == user_id
-        )
+        select(CartItem).where(CartItem.id == cart_item_id, CartItem.user_id == user_id)
     )
     if item is None:
         return
@@ -91,9 +89,7 @@ async def dec(session: AsyncSession, cart_item_id: int, user_id: int) -> None:
 
 async def remove(session: AsyncSession, cart_item_id: int, user_id: int) -> None:
     await session.execute(
-        delete(CartItem).where(
-            CartItem.id == cart_item_id, CartItem.user_id == user_id
-        )
+        delete(CartItem).where(CartItem.id == cart_item_id, CartItem.user_id == user_id)
     )
     await session.commit()
 
@@ -103,9 +99,7 @@ async def clear(session: AsyncSession, user_id: int) -> None:
     await session.commit()
 
 
-async def list_items(
-    session: AsyncSession, user_id: int
-) -> tuple[list[dict[str, Any]], int]:
+async def list_items(session: AsyncSession, user_id: int) -> tuple[list[dict[str, Any]], int]:
     """Return (vi, total_rial). Each item carries product name/price snapshot."""
     rows = await session.execute(
         select(CartItem, Product)
@@ -119,11 +113,7 @@ async def list_items(
         w_grams = item.weight_grams
         if not w_grams or w_grams <= 0:
             try:
-                w_grams = (
-                    int(item.weight)
-                    if item.weight and item.weight.strip().isdigit()
-                    else 250
-                )
+                w_grams = int(item.weight) if item.weight and item.weight.strip().isdigit() else 250
             except Exception:
                 w_grams = 250
         if product.base_price_per_kg > 0:

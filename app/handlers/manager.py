@@ -164,9 +164,7 @@ async def admin_customer_search_query(
         return
     await message.answer(
         _customer_search_body(rows, query),
-        reply_markup=kb.admin_customer_search_keyboard(
-            rows, query, page, total_pages
-        ),
+        reply_markup=kb.admin_customer_search_keyboard(rows, query, page, total_pages),
     )
 
 
@@ -231,15 +229,11 @@ def _product_detail_body(product: Product) -> str:
     pkg_lines: list[str] = []
     for w in c_weights:
         markup = product.get_markup(w)
-        price = calculate_package_price(
-            product.base_price_per_kg, w, markup_percent=markup
-        )
+        price = calculate_package_price(product.base_price_per_kg, w, markup_percent=markup)
         count, rem = calculate_package_availability(avail, w)
         rem_txt = f" (+{rem}g باقی‌مانده)" if rem > 0 else ""
         markup_txt = f" (مارک‌آپ: {markup}٪)" if markup > 0 else ""
-        pkg_lines.append(
-            f"  • {w}g: {price:,} ریال{markup_txt} — قابل فروش: {count} بسته{rem_txt}"
-        )
+        pkg_lines.append(f"  • {w}g: {price:,} ریال{markup_txt} — قابل فروش: {count} بسته{rem_txt}")
 
     pkg_section = "\n".join(pkg_lines) if pkg_lines else "  • تعریف نشده"
 
@@ -271,15 +265,11 @@ def _order_detail_body(
         spec = f"{escape(it.weight or '—')}g"
         if it.grind:
             grind_label = (
-                texts.PRODUCT_GRIND_WHOLE
-                if it.grind == "whole"
-                else texts.PRODUCT_GRIND_GROUND
+                texts.PRODUCT_GRIND_WHOLE if it.grind == "whole" else texts.PRODUCT_GRIND_GROUND
             )
             spec += f", {grind_label}"
         price_val = getattr(it, "unit_price", None) or it.price
-        item_rows.append(
-            f"• {escape(it.name)} ×{it.qty} ({spec}) {price_val:,} ریال"
-        )
+        item_rows.append(f"• {escape(it.name)} ×{it.qty} ({spec}) {price_val:,} ریال")
     item_lines = "\n".join(item_rows)
     ev_lines = "\n".join(
         f"• {_admin_event_label(e.event)}" + (f" — {escape(e.note)}" if e.note else "")
@@ -288,8 +278,7 @@ def _order_detail_body(
     note_line = ""
     if order.tracking_note:
         note_line = (
-            f"📦 وضعیت: {escape(_order_status_key(order.status))} — "
-            f"{escape(order.tracking_note)}\n"
+            f"📦 وضعیت: {escape(_order_status_key(order.status))} — {escape(order.tracking_note)}\n"
         )
     created = order.created_at
     date_str = created.strftime("%Y-%m-%d %H:%M") if created else texts.ORDERS_EMPTY_LINE
@@ -302,9 +291,9 @@ def _order_detail_body(
         f"{receipt_line}\n"
         f"{note_line}"
         f"مشتری: {escape((user.display_name if user else None) or str(order.user_id))}\n"
-        f"نام: {escape(ship.get('first_name',''))} {escape(ship.get('last_name',''))}\n"
-        f"موبایل: {escape(ship.get('phone',''))}\n"
-        f"آدرس: {escape(ship.get('address',''))}\n\n"
+        f"نام: {escape(ship.get('first_name', ''))} {escape(ship.get('last_name', ''))}\n"
+        f"موبایل: {escape(ship.get('phone', ''))}\n"
+        f"آدرس: {escape(ship.get('address', ''))}\n\n"
         f"اقلام:\n{item_lines}\n\n"
         f"رویدادها:\n{ev_lines or '—'}"
     )
@@ -326,11 +315,7 @@ async def admin_cancel_by_text(
         return
     data = await state.get_data()
     pid = data.get("edit_product_id") or data.get("product_id")
-    oid = (
-        data.get("pending_reject_order_id")
-        or data.get("status_order_id")
-        or data.get("order_id")
-    )
+    oid = data.get("pending_reject_order_id") or data.get("status_order_id") or data.get("order_id")
     await cleanup_prompt(message, state=state)
     await state.clear()
 
@@ -429,9 +414,7 @@ async def admin_product_detail(call: CallbackQuery, state: FSMContext, db: Sessi
         if action == "toggle":
             await products.set_active(session, pid, not product.active)
         elif action == "delete":
-            confirm_body = texts.ADMIN_CONFIRM_DELETE_PRODUCT.format(
-                name=escape(product.name)
-            )
+            confirm_body = texts.ADMIN_CONFIRM_DELETE_PRODUCT.format(name=escape(product.name))
             await edit_text(call, confirm_body, kb.admin_product_confirm_delete_keyboard(pid))
             await call.answer()
             return
@@ -445,9 +428,7 @@ async def admin_product_detail(call: CallbackQuery, state: FSMContext, db: Sessi
 
 
 @router.callback_query(F.data.startswith("admin:edit:"))
-async def admin_product_edit_start(
-    call: CallbackQuery, state: FSMContext
-) -> None:
+async def admin_product_edit_start(call: CallbackQuery, state: FSMContext) -> None:
     if not _is_admin(call.from_user.id):
         await _deny(call)
         return
@@ -507,9 +488,7 @@ async def admin_product_edit_value(message: Message, state: FSMContext, db: Sess
             try:
                 stock = parse_weight_grams(raw, allow_zero=True)
                 allocated = (
-                    product.admin_held_grams
-                    + product.sold_grams
-                    + product.order_reserved_grams
+                    product.admin_held_grams + product.sold_grams + product.order_reserved_grams
                 )
                 if stock < allocated:
                     raise ValueError("Stock cannot be less than current allocations")
@@ -889,20 +868,17 @@ def _admin_event_label(event: str) -> str:
     return event
 
 
-async def _show_admin_orders(call: CallbackQuery, db: SessionManager, page: int = 1,
-                             status: str | None = None) -> None:
+async def _show_admin_orders(
+    call: CallbackQuery, db: SessionManager, page: int = 1, status: str | None = None
+) -> None:
     async with db.session() as session:
-        orders, page, total_pages = await purchase.list_orders_paged(
-            session, page, status=status
-        )
+        orders, page, total_pages = await purchase.list_orders_paged(session, page, status=status)
     data = [{"id": o.id, "status": _order_status_key(o.status)} for o in orders]
     if not data:
         # filtered empty vs truly empty — both fine to show the empty message
         await edit_text(call, texts.ORDERS_EMPTY, kb.admin_menu())
         return
-    body = "📋 سفارش‌ها\n\n" + "\n".join(
-        f"#{o.id} — {_order_status_key(o.status)}" for o in orders
-    )
+    body = "📋 سفارش‌ها\n\n" + "\n".join(f"#{o.id} — {_order_status_key(o.status)}" for o in orders)
     await edit_text(call, body, kb.admin_orders_keyboard(data, page, total_pages, status))
 
 
@@ -1349,9 +1325,7 @@ async def _notify_customer(
         text = texts.PAYMENT_APPROVED
     else:
         contact = get_settings().admin_contact_label
-        contact_line = (
-            texts.SUPPORT_LINE.format(contact=contact) if contact else ""
-        )
+        contact_line = texts.SUPPORT_LINE.format(contact=contact) if contact else ""
         text = texts.PAYMENT_REJECTED.format(
             reason=escape(reason or "—"), contact_line=contact_line
         )
@@ -1361,6 +1335,4 @@ async def _notify_customer(
     with contextlib.suppress(Exception):
         # Customer may have blocked the bot; notify must not crash the admin flow.
         if bot is not None:
-            await bot.send_message(
-                chat_id=order.user_id, text=text, reply_markup=reply_markup
-            )
+            await bot.send_message(chat_id=order.user_id, text=text, reply_markup=reply_markup)

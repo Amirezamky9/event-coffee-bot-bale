@@ -1,4 +1,5 @@
 """Internal health server and heartbeat collector using Python asyncio stdlib."""
+
 from __future__ import annotations
 
 import asyncio
@@ -109,14 +110,10 @@ class HeartbeatCollector:
                 else None
             ),
             "last_update_processed_at": (
-                self.last_update_processed_at.isoformat()
-                if self.last_update_processed_at
-                else None
+                self.last_update_processed_at.isoformat() if self.last_update_processed_at else None
             ),
             "last_db_probe_at": (
-                self.last_db_probe_at.isoformat()
-                if self.last_db_probe_at
-                else None
+                self.last_db_probe_at.isoformat() if self.last_db_probe_at else None
             ),
             "db_healthy": self.db_healthy,
             "handler_error_counters": dict(self.handler_error_counters),

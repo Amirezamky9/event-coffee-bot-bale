@@ -4,6 +4,7 @@ Keeping every string here makes copy reviewable and keeps handlers free of
 scattered literals. Inline ``callback_data`` payloads stay in the keyboards
 module (ASCII, namespaced), NOT here.
 """
+
 from __future__ import annotations
 
 WELCOME = (
@@ -91,11 +92,7 @@ REJECT_REASON_INVALID = (
     "لطفاً دلیل مشخص را بنویسید (یا «انصراف» را بفرستید):"
 )
 
-ADMIN_PAYMENT_NOTIFY = (
-    "🧾 فیش پرداخت جدید\n"
-    "سفارش #{order_id}\n"
-    "مبلغ: {total} ریال"
-)
+ADMIN_PAYMENT_NOTIFY = "🧾 فیش پرداخت جدید\nسفارش #{order_id}\nمبلغ: {total} ریال"
 ADMIN_APPROVE = "✅ تأیید پرداخت"
 ADMIN_REJECT = "❌ رد پرداخت"
 ADMIN_CONFIRM_APPROVE = "⚠️ مطمئن هستید که پرداخت تأیید شود؟"
@@ -117,16 +114,12 @@ PAYMENT_ALREADY_HANDLED = "ℹ️ این درخواست قبلاً رسیدگی 
 # Tells the admin a customer hit «ارسال مجدد فیش» for an order (heads-up that
 # a fresh receipt photo is coming).
 ADMIN_RESUBMIT_NOTIFY = (
-    "🔄 <b>مشتری درخواست ارسال مجدد فیش</b>\n"
-    "سفارش #{order_id}\n"
-    "مبلغ: {total} ریال\n"
-    "کاربر: {user}"
+    "🔄 <b>مشتری درخواست ارسال مجدد فیش</b>\nسفارش #{order_id}\nمبلغ: {total} ریال\nکاربر: {user}"
 )
 
 ORDER_STATUS = "وضعیت سفارش: {status}"
 ORDER_STATUS_NOTIFICATION = (
-    "📦 <b>به‌روزرسانی سفارش #{order_id}</b>\n"
-    "وضعیت سفارش شما به «<b>{status}</b>» تغییر یافت."
+    "📦 <b>به‌روزرسانی سفارش #{order_id}</b>\nوضعیت سفارش شما به «<b>{status}</b>» تغییر یافت."
 )
 ORDER_TRACKING_NOTIFICATION = "📦 <b>توضیح رهگیری سفارش #{order_id}</b>\n{note}"
 
@@ -168,10 +161,7 @@ EVENT_STATUS_NOTE = "📦 {label} — {note}"
 
 # Receipt attempt limit (C2): a customer may upload a second receipt photo but
 # a third one is refused and support is suggested.
-RECEIPT_LIMIT_REACHED = (
-    "⚠️ <b>حداکثر ۲ بار ارسال فیش.</b>\n"
-    "برای پیگیری با پشتیبانی در ارتباط باشید"
-)
+RECEIPT_LIMIT_REACHED = "⚠️ <b>حداکثر ۲ بار ارسال فیش.</b>\nبرای پیگیری با پشتیبانی در ارتباط باشید"
 RECEIPT_ATTEMPTS_LEFT = "شانس ارسال باقی‌مانده: {remaining}"
 
 # Admin sets a status AND a free-text delivery note shown to the customer.
@@ -204,8 +194,7 @@ REJECT_RECORDED = "✅ <b>موفق</b>\nرد پرداخت ثبت شد."
 STOCK_INVALID = "❌ <b>خطا</b>\nمقدار موجودی نامعتبر است. مثال: ۱۰ کیلوگرم یا 10000"
 PRICE_INVALID = "❌ <b>خطا</b>\nقیمت باید یک عدد معتبر به ریال باشد."
 WEIGHTS_INVALID = (
-    "❌ <b>خطا</b>\n"
-    "فرمت وزن‌ها اشتباه است یا وزن بسته از موجودی بیشتر است. مثال: 250, 500, 1000"
+    "❌ <b>خطا</b>\nفرمت وزن‌ها اشتباه است یا وزن بسته از موجودی بیشتر است. مثال: 250, 500, 1000"
 )
 MARKUPS_INVALID = (
     "❌ <b>خطا</b>\n"

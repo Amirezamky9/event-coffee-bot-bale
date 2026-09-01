@@ -16,9 +16,7 @@ async def _events(session, order_id):
 async def _order(session, user_id=1):
     products, _, _ = await catalog.public_page(session, 1)
     product = products[0]
-    await accounts.upsert_user(
-        session, tg_id=user_id, username="tester", display_name="Test User"
-    )
+    await accounts.upsert_user(session, tg_id=user_id, username="tester", display_name="Test User")
     await cart.add_or_bump(
         session, user_id=user_id, product_id=product.id, weight="250", grind_key="w", qty=1
     )
@@ -116,7 +114,10 @@ async def test_change_status_transitions(seeded):
             assert result.status == status
         events = await _events(session, order.id)
         assert [e.event for e in events] == [
-            "created", "status:confirmed", "status:shipped", "status:done"
+            "created",
+            "status:confirmed",
+            "status:shipped",
+            "status:done",
         ]
 
 
@@ -142,9 +143,7 @@ async def test_order_event_audit_trail(seeded):
         await purchase.mark_paid(session, order.id)
         await purchase.change_status(session, order.id, "shipped")
         events = await purchase.get_order_events(session, order.id)
-    assert [e.event for e in events] == [
-        "created", "receipt_submitted", "paid", "status:shipped"
-    ]
+    assert [e.event for e in events] == ["created", "receipt_submitted", "paid", "status:shipped"]
 
 
 async def test_order_item_snapshot(seeded):
@@ -168,6 +167,7 @@ async def test_list_orders_newest_first(seeded):
 
 # --- C2: multi-row receipts + 2-attempt limit ---------------------------------
 
+
 async def test_save_two_receipts_allowed(seeded):
     """Resubmitting a receipt after a rejection saves a SECOND row (multi-row,
     no unique constraint on order_id) and _last_receipt returns the newest."""
@@ -183,15 +183,21 @@ async def test_save_two_receipts_allowed(seeded):
         assert count == 2
         # newest first by id desc
         rows = (
-            await session.execute(
-                select(PaymentReceipt)
-                .where(PaymentReceipt.order_id == order.id)
-                .order_by(PaymentReceipt.id.desc())
+            (
+                await session.execute(
+                    select(PaymentReceipt)
+                    .where(PaymentReceipt.order_id == order.id)
+                    .order_by(PaymentReceipt.id.desc())
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         assert rows[0].file_id == "AgAC_second"
         assert [e.event for e in await _events(session, order.id)] == [
-            "created", "receipt_submitted", "receipt_submitted"
+            "created",
+            "receipt_submitted",
+            "receipt_submitted",
         ]
 
 
@@ -236,11 +242,14 @@ async def test_resubmit_then_new_receipt_is_last(seeded):
 
 # --- O2: tracking note --------------------------------------------------------
 
+
 async def test_change_status_with_note(seeded):
     async with seeded.session() as session:
         order = await _order(session)
         await purchase.change_status(
-            session, order.id, "shipped",
+            session,
+            order.id,
+            "shipped",
             tracking_note="تحویل اداره پست شد، کد رهگیری: 123456",
         )
         updated = await session.get(Order, order.id)
@@ -265,6 +274,7 @@ async def test_set_tracking_note_standalone(seeded):
 
 
 # --- A1: admin order pagination -----------------------------------------------
+
 
 async def test_list_orders_paged_limits_and_filters(seeded):
     async with seeded.session() as session:

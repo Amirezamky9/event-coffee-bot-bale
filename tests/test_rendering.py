@@ -133,5 +133,3 @@ def test_checkout_step_progression_prompts():
     assert "مرحله ۵ از ۵" in texts.ADDRESS_PROMPT
     assert "اطلاعات ارسال" in texts.CHECKOUT_START
     assert "بازگشت به سبد" in texts.CHECKOUT_START
-
-

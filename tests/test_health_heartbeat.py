@@ -1,4 +1,5 @@
 """Tests for Increment 1: App Heartbeat Collector & Internal Health Server."""
+
 from __future__ import annotations
 
 import asyncio
@@ -10,11 +11,11 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from app.health import (
-    DEFAULT_DB_PROBE_MAX_AGE,
     DEFAULT_BALE_CALL_MAX_AGE,
+    DEFAULT_DB_PROBE_MAX_AGE,
+    BaleCallMiddleware,
     HealthServer,
     HeartbeatCollector,
-    BaleCallMiddleware,
     UpdateHeartbeatMiddleware,
     sanitize_error_fingerprint,
 )
@@ -122,7 +123,6 @@ def test_heartbeat_collector_freshness_rules() -> None:
     assert collector.is_healthy(now=t4) is True
 
     # 9. Past updates do not require continuous traffic: bot remains healthy during idle periods
-
 
 
 @pytest.mark.asyncio

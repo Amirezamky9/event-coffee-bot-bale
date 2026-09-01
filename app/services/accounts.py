@@ -128,18 +128,22 @@ async def search_customers_paged(
         .offset((page - 1) * page_size)
         .limit(page_size)
     )
-    return [
-        {
-            "platform_user_id": tg_id,
-            "username": username,
-            "display_name": display_name,
-            "first_name": first_name,
-            "last_name": last_name,
-            "phone": phone,
-            "order_count": order_count,
-        }
-        for tg_id, username, display_name, first_name, last_name, phone, order_count in rows
-    ], page, total_pages
+    return (
+        [
+            {
+                "platform_user_id": tg_id,
+                "username": username,
+                "display_name": display_name,
+                "first_name": first_name,
+                "last_name": last_name,
+                "phone": phone,
+                "order_count": order_count,
+            }
+            for tg_id, username, display_name, first_name, last_name, phone, order_count in rows
+        ],
+        page,
+        total_pages,
+    )
 
 
 async def list_customers_paged(
@@ -151,23 +155,33 @@ async def list_customers_paged(
     total_pages = max(1, math.ceil(total / page_size)) if total else 1
     page = max(1, min(page, total_pages))
     rows = await session.execute(
-        select(User.platform_user_id, User.username, User.display_name, User.phone, func.count(Order.id))
+        select(
+            User.platform_user_id,
+            User.username,
+            User.display_name,
+            User.phone,
+            func.count(Order.id),
+        )
         .outerjoin(Order, Order.user_id == User.platform_user_id)
         .group_by(User.platform_user_id)
         .order_by(User.platform_user_id.desc())
         .offset((page - 1) * page_size)
         .limit(page_size)
     )
-    return [
-        {
-            "platform_user_id": tg_id,
-            "username": username,
-            "display_name": display_name,
-            "phone": phone,
-            "order_count": order_count,
-        }
-        for tg_id, username, display_name, phone, order_count in rows
-    ], page, total_pages
+    return (
+        [
+            {
+                "platform_user_id": tg_id,
+                "username": username,
+                "display_name": display_name,
+                "phone": phone,
+                "order_count": order_count,
+            }
+            for tg_id, username, display_name, phone, order_count in rows
+        ],
+        page,
+        total_pages,
+    )
 
 
 async def list_customers(session: AsyncSession) -> list[dict[str, Any]]:
@@ -292,12 +306,8 @@ async def export_customers_xlsx(session: AsyncSession, *, admin_tg_id: int) -> b
     ws.append(headers)
 
     for user, order_count, total_spent, last_order_date, last_order_status in results:
-        created_str = (
-            user.created_at.strftime("%Y-%m-%d %H:%M") if user.created_at else ""
-        )
-        last_order_str = (
-            last_order_date.strftime("%Y-%m-%d %H:%M") if last_order_date else ""
-        )
+        created_str = user.created_at.strftime("%Y-%m-%d %H:%M") if user.created_at else ""
+        last_order_str = last_order_date.strftime("%Y-%m-%d %H:%M") if last_order_date else ""
         status_label = (
             texts.STATUS_LABELS.get(last_order_status, last_order_status)
             if last_order_status
@@ -327,4 +337,3 @@ async def export_customers_xlsx(session: AsyncSession, *, admin_tg_id: int) -> b
         return output.getvalue()
     finally:
         output.close()
-

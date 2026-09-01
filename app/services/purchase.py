@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import (
     AdminReceiptDelivery,
+    BalePaymentTransaction,
     Order,
     OrderEvent,
     OrderItem,
@@ -42,6 +43,7 @@ def _get_order_lock(order_id: int) -> asyncio.Lock:
 
 def _utcnow() -> datetime:
     return datetime.now(UTC)
+
 
 ORDER_STATUSES = ("new", "confirmed", "shipped", "done", "cancelled")
 
@@ -132,13 +134,10 @@ async def get_receipt_deliveries(
     return list((await session.scalars(stmt)).all())
 
 
-
 async def receipt_count(session: AsyncSession, order_id: int) -> int:
     """How many receipt photos have been saved for this order (0..N)."""
     total = await session.scalar(
-        select(func.count(PaymentReceipt.id)).where(
-            PaymentReceipt.order_id == order_id
-        )
+        select(func.count(PaymentReceipt.id)).where(PaymentReceipt.order_id == order_id)
     )
     return int(total or 0)
 
@@ -257,7 +256,19 @@ async def cancel_pending_payment(
             return order
 
 
-async def mark_paid(session: AsyncSession, order_id: int, *, admin_id: int = 0) -> Order:
+async def mark_paid(
+    session: AsyncSession,
+    order_id: int,
+    *,
+    admin_id: int = 0,
+    actor_type: str = "admin",
+    event_note: str = "admin approved payment",
+    payment_transaction: BalePaymentTransaction | None = None,
+) -> Order:
+    """Convert a reserved order to sold, optionally recording native payment."""
+    if actor_type != "admin" and payment_transaction is None:
+        raise ValueError("native payment requires a transaction")
+
     async with _get_order_lock(order_id):
         order_stmt = select(Order).where(Order.id == order_id)
         if session.bind and session.bind.dialect.name == "postgresql":
@@ -289,14 +300,18 @@ async def mark_paid(session: AsyncSession, order_id: int, *, admin_id: int = 0) 
                     p.sold_grams += grams
 
             order.status = STATUS_PAID
+            if payment_transaction is not None:
+                order.payment_method = "bale_pay"
+                order.bale_transaction_id = payment_transaction.transaction_id
+                session.add(payment_transaction)
             session.add(
                 OrderEvent(
                     order_id=order_id,
                     event="paid",
-                    actor_type="admin",
+                    actor_type=actor_type,
                     actor_id=admin_id,
                     delta_grams=0,
-                    note="admin approved payment",
+                    note=event_note,
                 )
             )
             await session.commit()
@@ -388,9 +403,7 @@ async def resubmit_receipt(
             for pid, req in req_per_prod.items():
                 p = prod_map.get(pid)
                 if p is None or not p.active or p.available_grams < req:
-                    raise InsufficientStockError(
-                        f"Insufficient stock to resubmit order {order_id}"
-                    )
+                    raise InsufficientStockError(f"Insufficient stock to resubmit order {order_id}")
 
             total_reallocated = 0
             for it in items:
@@ -530,14 +543,9 @@ async def set_tracking_note(
     return order
 
 
-async def list_user_orders(
-    session: AsyncSession, user_id: int, limit: int = 20
-) -> list[Order]:
+async def list_user_orders(session: AsyncSession, user_id: int, limit: int = 20) -> list[Order]:
     rows = await session.execute(
-        select(Order)
-        .where(Order.user_id == user_id)
-        .order_by(Order.id.desc())
-        .limit(limit)
+        select(Order).where(Order.user_id == user_id).order_by(Order.id.desc()).limit(limit)
     )
     return list(rows.scalars())
 
@@ -545,9 +553,7 @@ async def list_user_orders(
 async def list_orders(session: AsyncSession, limit: int = 30) -> list[Order]:
     """All orders newest-first, optionally capped. Admin list is paginated via
     :func:`list_orders_paged` — keep this for tests and small call sites."""
-    rows = (
-        await session.execute(select(Order).order_by(Order.id.desc()).limit(limit))
-    ).scalars()
+    rows = (await session.execute(select(Order).order_by(Order.id.desc()).limit(limit))).scalars()
     return list(rows)
 
 
@@ -588,9 +594,7 @@ async def list_orders_paged(
 
 async def get_order_items(session: AsyncSession, order_id: int) -> list[OrderItem]:
     rows = (
-        await session.execute(
-            select(OrderItem).where(OrderItem.order_id == order_id)
-        )
+        await session.execute(select(OrderItem).where(OrderItem.order_id == order_id))
     ).scalars()
     return list(rows)
 

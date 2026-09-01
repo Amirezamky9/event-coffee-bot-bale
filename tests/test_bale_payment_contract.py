@@ -69,7 +69,7 @@ def test_invoice_payload_is_bounded_deterministic_and_parseable() -> None:
 
 
 def test_invoice_request_has_native_contract_fields() -> None:
-```#+#+#+#+assistant to=functions.Edit  ... 絲襪 tshama (json നൽകി?sia code, contains newline weird?)    # The DTO is intentionally pure: creating it cannot call a provider.
+    # The DTO is intentionally pure: creating it cannot call a provider.
     request = BaleInvoiceRequest(
         chat_id=123,
         user_id=123,
@@ -90,14 +90,16 @@ async def test_precheckout_accepts_exact_order_and_rejects_tampering(seeded) -> 
     async with seeded.session() as session:
         accepted = await validate_pre_checkout(
             session,
-            BalePreCheckout(user_id=42, currency="IRR", total_amount=total, invoice_payload=payload),
+            BalePreCheckout(
+                user_id=42, currency="IRR", total_amount=total, invoice_payload=payload
+            ),
         )
         assert accepted.id == order_id
         for query in (
-            replace(accepted, total_amount=total + 1),
-            replace(accepted, user_id=99),
-            replace(accepted, currency="USD"),
-            replace(accepted, invoice_payload=payload + "x"),
+            replace(BalePreCheckout(42, "IRR", total, payload), total_amount=total + 1),
+            replace(BalePreCheckout(42, "IRR", total, payload), user_id=99),
+            replace(BalePreCheckout(42, "IRR", total, payload), currency="USD"),
+            replace(BalePreCheckout(42, "IRR", total, payload), invoice_payload=payload + "x"),
         ):
             with pytest.raises(BalePaymentRejected):
                 await validate_pre_checkout(session, query)
@@ -130,11 +132,18 @@ async def test_settlement_inquires_and_is_idempotent(seeded) -> None:
             session, invoice_payload=payload, transaction_id="tx-1", gateway=gateway
         )
         assert second.status == "paid"
-        assert len(
-            (await session.scalars(
-                select(BalePaymentTransaction).where(BalePaymentTransaction.order_id == order_id)
-            )).all()
-        ) == 1
+        assert (
+            len(
+                (
+                    await session.scalars(
+                        select(BalePaymentTransaction).where(
+                            BalePaymentTransaction.order_id == order_id
+                        )
+                    )
+                ).all()
+            )
+            == 1
+        )
         assert (await session.get(Order, order_id)).bale_transaction_id == "tx-1"
 
 

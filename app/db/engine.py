@@ -94,12 +94,15 @@ class SessionManager:
                         "ALTER TABLE orders ADD COLUMN IF NOT EXISTS "
                         "bale_transaction_id VARCHAR(128)"
                     ),  # noqa: E501
+                    (
+                        "ALTER TABLE orders ADD COLUMN IF NOT EXISTS "
+                        "bale_invoice_payload VARCHAR(128)"
+                    ),  # noqa: E501
                     "ALTER TABLE cart_items ADD COLUMN IF NOT EXISTS "
                     "weight_grams INTEGER DEFAULT 250",
                     "ALTER TABLE order_items ADD COLUMN IF NOT EXISTS "
                     "weight_grams INTEGER DEFAULT 250",
-                    "ALTER TABLE order_items ADD COLUMN IF NOT EXISTS "
-                    "unit_price INTEGER DEFAULT 0",
+                    "ALTER TABLE order_items ADD COLUMN IF NOT EXISTS unit_price INTEGER DEFAULT 0",
                     "ALTER TABLE order_items ADD COLUMN IF NOT EXISTS "
                     "allocated_grams INTEGER DEFAULT 0",
                     "ALTER TABLE order_events ADD COLUMN IF NOT EXISTS "
@@ -123,10 +126,8 @@ class SessionManager:
                     "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_name VARCHAR(64)",
                     "CREATE INDEX IF NOT EXISTS idx_orders_user_created "
                     "ON orders (user_id, id DESC)",
-                    "CREATE INDEX IF NOT EXISTS idx_orders_status_id "
-                    "ON orders (status, id DESC)",
-                    "CREATE INDEX IF NOT EXISTS idx_order_items_order_id "
-                    "ON order_items (order_id)",
+                    "CREATE INDEX IF NOT EXISTS idx_orders_status_id ON orders (status, id DESC)",
+                    "CREATE INDEX IF NOT EXISTS idx_order_items_order_id ON order_items (order_id)",
                     "CREATE INDEX IF NOT EXISTS idx_order_events_order_id "
                     "ON order_events (order_id, id ASC)",
                     "CREATE INDEX IF NOT EXISTS idx_payment_receipts_order_id "
@@ -204,6 +205,7 @@ class SessionManager:
                         ("allocated_grams", "INTEGER DEFAULT 0"),
                         ("payment_method", "VARCHAR(24) DEFAULT 'c2c'"),
                         ("bale_transaction_id", "VARCHAR(128)"),
+                        ("bale_invoice_payload", "VARCHAR(128)"),
                     ],
                     "cart_items": [
                         ("weight_grams", "INTEGER DEFAULT 250"),
@@ -244,10 +246,8 @@ class SessionManager:
                 indexes = [
                     "CREATE INDEX IF NOT EXISTS idx_orders_user_created "
                     "ON orders (user_id, id DESC)",
-                    "CREATE INDEX IF NOT EXISTS idx_orders_status_id "
-                    "ON orders (status, id DESC)",
-                    "CREATE INDEX IF NOT EXISTS idx_order_items_order_id "
-                    "ON order_items (order_id)",
+                    "CREATE INDEX IF NOT EXISTS idx_orders_status_id ON orders (status, id DESC)",
+                    "CREATE INDEX IF NOT EXISTS idx_order_items_order_id ON order_items (order_id)",
                     "CREATE INDEX IF NOT EXISTS idx_order_events_order_id "
                     "ON order_events (order_id, id ASC)",
                     "CREATE INDEX IF NOT EXISTS idx_payment_receipts_order_id "

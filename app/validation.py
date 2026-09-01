@@ -99,9 +99,7 @@ def parse_package_markups(
     return result
 
 
-def calculate_package_availability(
-    available_grams: int, package_grams: int
-) -> tuple[int, int]:
+def calculate_package_availability(available_grams: int, package_grams: int) -> tuple[int, int]:
     """Return (package_count, remainder_grams) using integer floor division."""
     if not isinstance(package_grams, int) or package_grams <= 0:
         raise ValueError("Package grams must be a positive integer")
