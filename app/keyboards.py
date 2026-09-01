@@ -235,6 +235,21 @@ def payment_prompt_keyboard(card: str | None = None) -> InlineKeyboardMarkup:
     return kb.as_markup()
 
 
+def payment_choice_keyboard(order_id: int) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.button(text="💳 پرداخت آنلاین بله", callback_data=f"payment:native:{order_id}")
+    kb.button(text="🏦 کارت به کارت", callback_data=f"payment:c2c:{order_id}")
+    kb.button(text=texts.CANCEL_ACTION, callback_data=PAYMENT_CANCEL)
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+def native_payment_keyboard() -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.row(InlineKeyboardButton(text=texts.CANCEL_ACTION, callback_data=PAYMENT_CANCEL))
+    return kb.as_markup()
+
+
 # --- admin keyboard primitives ---
 ADMIN_PRODUCTS = "admin:products"
 ADMIN_ADD_PRODUCT = "admin:add_product"

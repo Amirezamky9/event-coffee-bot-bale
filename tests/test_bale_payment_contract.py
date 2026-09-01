@@ -55,6 +55,7 @@ async def _prepared(seeded, user_id: int = 42) -> tuple[int, str, int]:
         stored = await session.get(Order, order.id)
         assert stored is not None
         stored.bale_invoice_payload = request.payload
+        stored.payment_method = "bale_pay"
         await session.commit()
     return order.id, request.payload, order.total
 

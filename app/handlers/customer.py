@@ -8,6 +8,7 @@ dedicated state and notifies admins.
 from __future__ import annotations
 
 import contextlib
+import secrets
 from datetime import datetime
 from html import escape
 from typing import Any
@@ -15,7 +16,13 @@ from typing import Any
 from aiogram import F, Router
 from aiogram.filters import Command, CommandStart, StateFilter
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardMarkup,
+    LabeledPrice,
+    Message,
+    PreCheckoutQuery,
+)
 
 from app import keyboards as kb
 from app import texts
@@ -24,7 +31,8 @@ from app.db.engine import SessionManager
 from app.db.models import Order, PaymentReceipt, Product, User
 from app.edit_utils import cleanup_prompt, edit_text, send_prompt, track_prompt
 from app.keyboards import product_detail
-from app.services import accounts, cart, catalog, checkout, purchase
+from app.services import accounts, bale_payment, cart, catalog, checkout, purchase
+from app.services.bale_payment import BalePaymentGateway
 from app.states import Checkout, Payment
 from app.validation import (
     calculate_package_price,
@@ -569,15 +577,142 @@ async def checkout_confirm(call: CallbackQuery, state: FSMContext, db: SessionMa
             await _render_cart(call, db)
             return
     await state.clear()
-    settings = get_settings()
     pay_text = (
         f"{texts.ORDER_SAVED}\n{texts.ORDER_TOTAL_LINE.format(total=order.total)}\n\n"
-        f"{_payment_prompt()}"
+        "روش پرداخت را انتخاب کنید:"
     )
-
-    await edit_text(call, pay_text, kb.payment_prompt_keyboard(card=settings.card_number))
+    await edit_text(call, pay_text, kb.payment_choice_keyboard(order.id))
     await state.set_state(Payment.awaiting_receipt)
     await state.update_data(order_id=order.id)
+
+
+@router.callback_query(F.data.startswith("payment:c2c:"))
+async def payment_c2c(call: CallbackQuery, state: FSMContext, db: SessionManager) -> None:
+    if call.from_user is None:
+        return
+    try:
+        order_id = int(_cb_data(call)[2])
+    except (IndexError, TypeError, ValueError):
+        await call.answer(texts.ERROR_GENERIC, show_alert=True)
+        return
+    async with db.session() as session:
+        order = await session.get(Order, order_id)
+    if order is None or order.user_id != call.from_user.id or order.status != "new":
+        await call.answer(texts.ERROR_GENERIC, show_alert=True)
+        return
+    settings = get_settings()
+    await edit_text(
+        call,
+        f"{texts.ORDER_SAVED}\n{texts.ORDER_TOTAL_LINE.format(total=order.total)}\n\n{_payment_prompt()}",
+        kb.payment_prompt_keyboard(card=settings.card_number),
+    )
+    await state.set_state(Payment.awaiting_receipt)
+    await state.update_data(order_id=order_id, payment_method="c2c")
+    await call.answer()
+
+
+@router.callback_query(F.data.startswith("payment:native:"))
+async def payment_native(
+    call: CallbackQuery,
+    state: FSMContext,
+    db: SessionManager,
+    gateway: BalePaymentGateway | None = None,
+) -> None:
+    settings = get_settings()
+    if (
+        not settings.bale_provider_token
+        or gateway is None
+        or call.from_user is None
+        or call.bot is None
+    ):
+        await call.answer("پرداخت آنلاین بله در حال حاضر فعال نیست.", show_alert=True)
+        return
+    try:
+        order_id = int(_cb_data(call)[2])
+    except (IndexError, TypeError, ValueError):
+        await call.answer(texts.ERROR_GENERIC, show_alert=True)
+        return
+    async with db.session() as session:
+        order = await session.get(Order, order_id)
+        if order is None or order.user_id != call.from_user.id or order.status != "new":
+            await call.answer(texts.ERROR_GENERIC, show_alert=True)
+            return
+        request = bale_payment.build_invoice_request(
+            order,
+            chat_id=call.from_user.id,
+            user_id=call.from_user.id,
+            nonce=secrets.token_urlsafe(12),
+            sandbox=True,
+        )
+        order.payment_method = "bale_pay"
+        order.bale_invoice_payload = request.payload
+        await session.commit()
+    await call.bot.send_invoice(
+        chat_id=request.chat_id,
+        title=request.title,
+        description=request.description,
+        payload=request.payload,
+        currency=request.currency,
+        prices=[LabeledPrice(label="Order total", amount=request.amount)],
+        provider_token=settings.bale_provider_token,
+    )
+    await state.update_data(order_id=order_id, payment_method="bale_pay")
+    await call.answer()
+
+
+@router.pre_checkout_query()
+async def pre_checkout(query: PreCheckoutQuery, db: SessionManager) -> None:
+    try:
+        async with db.session() as session:
+            await bale_payment.validate_pre_checkout(
+                session,
+                bale_payment.BalePreCheckout(
+                    user_id=query.from_user.id,
+                    currency=query.currency,
+                    total_amount=query.total_amount,
+                    invoice_payload=query.invoice_payload,
+                ),
+            )
+    except Exception:
+        await query.answer(ok=False, error_message="اطلاعات پرداخت معتبر نیست.")
+    else:
+        await query.answer(ok=True)
+
+
+@router.message(F.successful_payment)
+async def successful_payment(
+    message: Message,
+    db: SessionManager,
+    gateway: BalePaymentGateway | None = None,
+) -> None:
+    payment = message.successful_payment
+    if payment is None or message.from_user is None or gateway is None:
+        return
+    if (
+        payment.currency != bale_payment.CURRENCY_IRR
+        or not isinstance(payment.total_amount, int)
+        or isinstance(payment.total_amount, bool)
+    ):
+        return
+    try:
+        async with db.session() as session:
+            await bale_payment.validate_pre_checkout(
+                session,
+                bale_payment.BalePreCheckout(
+                    user_id=message.from_user.id,
+                    currency=payment.currency,
+                    total_amount=payment.total_amount,
+                    invoice_payload=payment.invoice_payload,
+                ),
+            )
+            await bale_payment.settle_payment(
+                session,
+                invoice_payload=payment.invoice_payload,
+                transaction_id=payment.telegram_payment_charge_id,
+                gateway=gateway,
+            )
+    except Exception:
+        return
 
 
 @router.callback_query(F.data == "checkout:edit")

@@ -139,6 +139,8 @@ async def validate_pre_checkout(session: AsyncSession, query: BalePreCheckout) -
     order = await session.get(Order, order_id)
     if order is None or order.status != "new":
         raise BalePaymentRejected("order is not awaiting payment")
+    if order.payment_method != "bale_pay":
+        raise BalePaymentRejected("order is not using native payment")
     if order.user_id != query.user_id or order.total != query.total_amount:
         raise BalePaymentRejected("invoice amount or user mismatch")
     if order.bale_invoice_payload != query.invoice_payload:
@@ -197,6 +199,8 @@ async def settle_payment(
         raise BalePaymentRejected("unknown invoice payload")
     if order.bale_invoice_payload != invoice_payload:
         raise BalePaymentRejected("unknown invoice payload")
+    if order.payment_method != "bale_pay":
+        raise BalePaymentRejected("order is not using native payment")
     if order.status != "new":
         raise BalePaymentRejected("order already settled or unavailable")
     inquiry = await gateway.inquire(transaction_id)
