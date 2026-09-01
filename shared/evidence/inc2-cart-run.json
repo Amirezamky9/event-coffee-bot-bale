@@ -1,0 +1,23 @@
+### Increment 2.4: Cart Management & Line-Item Pricing (TDD Execution)
+
+#### 1. Changed / Created Files
+- `tests/test_cart.py` (New: 6 tests covering cart operations, unit prices with integer package markups, user isolation, and quantity decrements/clears)
+- `app/services/__init__.py` (New package init)
+- `app/services/cart.py` (New: `add_or_bump`, `inc`, `dec`, `remove`, `clear`, `list_items`, `total`, `calculate_package_price`)
+
+#### 2. RED Result
+- Command: `.venv/bin/pytest tests/test_cart.py`
+- Failure: `ModuleNotFoundError: No module named 'app.services'` (Exit code 2)
+
+#### 3. GREEN / REFACTOR Result
+- Focused test: `.venv/bin/pytest tests/test_cart.py` → **6 passed in 0.26s**
+- Full test suite: `.venv/bin/pytest` → **32 passed in 3.70s** (26 baseline + 6 cart)
+- Lint check: `.venv/bin/ruff check .` → **All checks passed!**
+- Type check: `.venv/bin/mypy --strict app/` → **Success: no issues found in 15 source files**
+
+#### 4. Self-Review Result
+- **Diff & Boundaries**: Strictly isolated to `app/services/` and `tests/test_cart.py`. No changes to `app/db/models.py`, `app/db/engine.py`, `app/config.py`, `app/bot.py`, handlers, Docker, or CI.
+- **Correctness & Safety**: Cart lines enforce user isolation in `inc`/`dec`/`remove`/`clear`, integer Rial package pricing half-up rounding, and atomic session commits on mutations.
+
+#### 5. Remaining Issues / Next Steps
+- None for Increment 2.4. Ready to proceed to Increment 2.5 (`app/services/checkout.py`).

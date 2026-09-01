@@ -20,7 +20,7 @@ class Base(DeclarativeBase):
 
 
 def build_engine(database_url: str) -> AsyncEngine:
-    """Async engine factory. Postgres gets pool tuning; in-memory SQLite needs
+    """Async engine. Postgres gets pool tuning; in-memory SQLite needs
     StaticPool so every session shares one connection (and thus one DB)."""
     kwargs: dict[str, object] = {}
     if database_url.startswith("postgresql"):
@@ -46,12 +46,35 @@ class SessionManager:
         return self._factory()
 
     async def initdb(self) -> None:
-        """Create tables if missing (dev/CI) and apply idempotent migrations."""
-        from app.db import models  # noqa: F401 - registers mapped classes
+        """Create tables if missing (dev/CI) and apply idempotent migrations.
 
+        ``create_all`` never alters existing tables, so additive migrations
+        for live Postgres / existing SQLite DBs run here as guarded raw SQL.
+        """
+        from app.db import models  # noqa: PLC0415 - registers mapped classes
+
+        assert models is not None
         async with self.engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
             if self.database_url.startswith("postgresql"):
+                # C2: receipts are multi-row now — drop the one-receipt-per-order
+                # unique constraint on the live DB (fresh DBs get it from the
+                # model, which has no unique on order_id). Kept idempotent by
+                # checking the constraint name first.
+                row = await conn.execute(
+                    text(
+                        "SELECT 1 FROM pg_constraint WHERE conname = "
+                        "'payment_receipts_order_id_key'"
+                    )
+                )
+                if row.scalar() is not None:
+                    await conn.execute(
+                        text(
+                            "ALTER TABLE payment_receipts "
+                            "DROP CONSTRAINT payment_receipts_order_id_key"
+                        )
+                    )
+
                 # Additive non-destructive schema migrations for Postgres
                 ddl_statements = [
                     "ALTER TABLE products ADD COLUMN IF NOT EXISTS "
@@ -65,9 +88,6 @@ class SessionManager:
                     "order_reserved_grams INTEGER DEFAULT 0",
                     "ALTER TABLE products ADD COLUMN IF NOT EXISTS sold_grams INTEGER DEFAULT 0",
                     "ALTER TABLE orders ADD COLUMN IF NOT EXISTS allocated_grams INTEGER DEFAULT 0",
-                    "ALTER TABLE orders ADD COLUMN IF NOT EXISTS "
-                    "payment_method VARCHAR(24) DEFAULT 'c2c'",
-                    "ALTER TABLE orders ADD COLUMN IF NOT EXISTS bale_transaction_id VARCHAR(128)",
                     "ALTER TABLE cart_items ADD COLUMN IF NOT EXISTS "
                     "weight_grams INTEGER DEFAULT 250",
                     "ALTER TABLE order_items ADD COLUMN IF NOT EXISTS "
@@ -112,8 +132,6 @@ class SessionManager:
                     "ON admin_audit_events (admin_id)",
                     "CREATE INDEX IF NOT EXISTS idx_admin_audit_events_action "
                     "ON admin_audit_events (action)",
-                    "CREATE INDEX IF NOT EXISTS idx_bale_pay_trans_id "
-                    "ON bale_payment_transactions (transaction_id)",
                 ]
                 for stmt in ddl_statements:
                     await conn.execute(text(stmt))
@@ -162,6 +180,7 @@ class SessionManager:
                         await conn.execute(text(ddl))
             else:
                 # Additive migrations for existing SQLite instances
+                # PRAGMA table_info is standard in SQLite for guarded column addition
                 table_columns: dict[str, list[tuple[str, str]]] = {
                     "products": [
                         ("base_price_per_kg", "INTEGER DEFAULT 1000000"),
@@ -174,8 +193,6 @@ class SessionManager:
                     ],
                     "orders": [
                         ("allocated_grams", "INTEGER DEFAULT 0"),
-                        ("payment_method", "VARCHAR(24) DEFAULT 'c2c'"),
-                        ("bale_transaction_id", "VARCHAR(128)"),
                     ],
                     "cart_items": [
                         ("weight_grams", "INTEGER DEFAULT 250"),
@@ -206,14 +223,13 @@ class SessionManager:
                 for table_name, cols in table_columns.items():
                     res = await conn.execute(text(f"PRAGMA table_info({table_name})"))
                     existing_cols = {row[1] for row in res.fetchall()}
-                    if not existing_cols:
-                        continue
                     for col_name, col_def in cols:
                         if col_name not in existing_cols:
                             await conn.execute(
                                 text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_def}")
                             )
 
+                # Create indexes if missing on SQLite
                 indexes = [
                     "CREATE INDEX IF NOT EXISTS idx_orders_user_created "
                     "ON orders (user_id, id DESC)",
@@ -233,8 +249,6 @@ class SessionManager:
                     "ON admin_audit_events (admin_id)",
                     "CREATE INDEX IF NOT EXISTS idx_admin_audit_events_action "
                     "ON admin_audit_events (action)",
-                    "CREATE INDEX IF NOT EXISTS idx_bale_pay_trans_id "
-                    "ON bale_payment_transactions (transaction_id)",
                 ]
                 for idx_sql in indexes:
                     await conn.execute(text(idx_sql))

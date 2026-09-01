@@ -44,7 +44,11 @@ def build_dispatcher(
     db: SessionManager,
     heartbeat_collector: HeartbeatCollector | None = None,
 ) -> Dispatcher:
-    """Construct the dispatcher with all routers and DB/collector in workflow_data."""
+    """Construct the dispatcher with all routers and DB/collector in workflow_data.
+
+    Passing ``db`` and ``heartbeat_collector`` as keywords registers them in
+    ``Dispatcher.workflow_data``, which aiogram injects into handler signatures.
+    """
     dp = Dispatcher(storage=MemoryStorage())
     dp["db"] = db
     if heartbeat_collector is not None:
@@ -88,6 +92,7 @@ async def _start_bot_and_health(settings: Settings) -> None:
 
     db = SessionManager(settings.database_url)
     await db.initdb()
+    # Initial immediate DB probe
     try:
         async with db.session() as session:
             await session.execute(text("SELECT 1"))
@@ -125,7 +130,7 @@ async def _start_bot_and_health(settings: Settings) -> None:
 
 async def _start_polling() -> None:
     settings = get_settings()
-    setup_logging(settings.log_level)
+    setup_logging()
     if not settings.bale_bot_token:
         raise SystemExit("BALE_BOT_TOKEN is not set")
     await _start_bot_and_health(settings)

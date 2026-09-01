@@ -10,7 +10,7 @@ import urllib.request
 def main(argv: list[str] | None = None) -> int:
     args = argv if argv is not None else sys.argv[1:]
     host = "127.0.0.1"
-    port = 8081
+    port = 8080
     timeout = 3.0
 
     for arg in args:
@@ -28,9 +28,10 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
 
     url = f"http://{host}:{port}/health"
-    req = urllib.request.Request(url, headers={"User-Agent": "bale-coffee-health-probe/1.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "evcoffee-health-probe/1.0"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
+            # Only HTTP 200 is healthy
             if resp.status == 200:
                 return 0
             return 1

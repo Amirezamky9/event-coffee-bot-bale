@@ -1,0 +1,74 @@
+{
+  "status": "completed",
+  "session_id": "5a9fa3d4-939a-4b0a-9649-55b3fdc9096e",
+  "exit_code": 0,
+  "duration_seconds": 322.2600296502933,
+  "command": "execute",
+  "repo_root": "/opt/data/projects/event-coffee-bot-bale",
+  "result_text": "### Increment 1 Execution Summary\n\n**Plan ID:** `bale-port-v2-baseline-sync-20260901`  \n**Baseline Source:** `/opt/data/projects/event-coffee-bot-v2` (`b6159d2d9216d821c0cfd2c34ae5b469ca99607d`)  \n**Target:** `/opt/data/projects/event-coffee-bot-bale` (`main`)\n\n---\n\n### Changed & Ported Files\n\n1. **Core Domain & Utility Modules:**\n   - `app/validation.py`: Persian/Arabic digit normalization, strict Iranian phone (`09...`) and 10-digit postal code validators, Persian name validators, deterministic integer Rial package pricing, and markup parsing.\n   - `app/texts.py`: Persian UI copy, error strings, order status labels, and tracking messages.\n   - `app/states.py`: aiogram FSM state groups (`Checkout`, `Payment`, `RejectReason`, `TrackingNote`, `ProductAdd`, `ProductEdit`, `CustomerSearch`).\n   - `app/edit_utils.py`: Edit-in-place message utilities with `safe_answer` and FSM prompt ID tracking.\n   - `app/keyboards.py`: Inline keyboard builders and callback constants.\n\n2. **Database Models & Schema:**\n   - `app/db/models.py`: Preserved `User.platform_user_id` mapping, 4-column physical stock ledger (`stock = held + sold + reserved + available`), check constraints, order event auditing, and `BalePaymentTransaction` model.\n\n3. **Core Business Logic Services:**\n   - `app/services/__init__.py`: Package export.\n   - `app/services/accounts.py`: Customer account upsert with `platform_user_id`, customer search, deterministic pagination, and Excel (`.xlsx`) export with formula injection sanitization.\n   - `app/services/catalog.py`: Active product catalog browsing, pagination, and detail lookup.\n   - `app/services/products.py`: Admin product CRUD, soft deletion (`active=False`), and stock allocations.\n   - `app/services/cart.py`: Cart line item management, quantity manipulation (`add_or_bump`, `inc`, `dec`, `remove`, `clear`), and price calculation.\n   - `app/services/checkout.py`: Pessimistically-locked atomic checkout, cart draining, stock reservation, and contact details snapshotting.\n   - `app/services/purchase.py`: Payment receipt submission, admin two-stage approval, 2-attempt receipt limit, resubmission, and status transitions.\n\n4. **Tests & Test Configuration:**\n   - `tests/conftest.py`: Async in-memory SQLite fixture and seeded catalog fixture.\n   - `tests/test_validation.py`: 42 validation unit tests.\n   - `tests/test_catalog.py`: 7 catalog tests.\n   - `tests/test_cart.py`: 6 cart tests.\n   - `tests/test_checkout.py`: 12 checkout tests.\n   - `tests/test_purchase.py`: 21 purchase and payment tests.\n   - `tests/test_inventory_schema_increment1.py`: 6 schema and constraint tests.\n   - `tests/test_inventory_lifecycle_increment3.py`: 13 inventory lifecycle and concurrency tests.\n\n5. **Evidence Artifacts:**\n   - `shared/evidence/inc-port-1-verification.json`\n   - `shared/evidence/inc-port-1-summary.log`\n\n---\n\n### Verification Gates & Results\n\n- **Test Suite Execution:**\n  ```bash\n  /opt/data/projects/event-coffee-bot-bale/.venv/bin/pytest\n  ```\n  **Result:** 133 passed in 7.21s (Exit Code: 0)\n\n- **Linter:**\n  ```bash\n  /opt/data/projects/event-coffee-bot-bale/.venv/bin/ruff check .\n  ```\n  **Result:** All checks passed! (Exit Code: 0)\n\n- **Static Type Checking:**\n  ```bash\n  /opt/data/projects/event-coffee-bot-bale/.venv/bin/mypy --strict app\n  ```\n  **Result:** Success: no issues found in 25 source files (Exit Code: 0)\n\n---\n\n### Blockers & Next Steps\n\n- **Blockers:** None.\n- **Next Increment:** Increment 2 (Handlers, Keyboards & Bale Thin Adapters).\n\nINCREMENT_1_DONE",
+  "error_message": "",
+  "raw_json": {
+    "is_error": false,
+    "duration_api_ms": 246944,
+    "num_turns": 105,
+    "stop_reason": "end_turn",
+    "session_id": "5a9fa3d4-939a-4b0a-9649-55b3fdc9096e",
+    "total_cost_usd": 8.1644775,
+    "usage": {
+      "input_tokens": 656110,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 8060425,
+      "output_tokens": 33096,
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 0,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "",
+      "iterations": [],
+      "speed": "standard"
+    },
+    "modelUsage": {
+      "claude-opus-5": {
+        "inputTokens": 660098,
+        "outputTokens": 33351,
+        "cacheReadInputTokens": 8060425,
+        "cacheCreationInputTokens": 0,
+        "webSearchRequests": 0,
+        "costUSD": 8.1644775,
+        "contextWindow": 200000,
+        "maxOutputTokens": 64000,
+        "canonicalModel": "claude-opus-5",
+        "provider": "firstParty"
+      }
+    },
+    "permission_denials": [],
+    "terminal_reason": "completed",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "subtype": "success",
+    "api_error_status": null,
+    "result": "### Increment 1 Execution Summary\n\n**Plan ID:** `bale-port-v2-baseline-sync-20260901`  \n**Baseline Source:** `/opt/data/projects/event-coffee-bot-v2` (`b6159d2d9216d821c0cfd2c34ae5b469ca99607d`)  \n**Target:** `/opt/data/projects/event-coffee-bot-bale` (`main`)\n\n---\n\n### Changed & Ported Files\n\n1. **Core Domain & Utility Modules:**\n   - `app/validation.py`: Persian/Arabic digit normalization, strict Iranian phone (`09...`) and 10-digit postal code validators, Persian name validators, deterministic integer Rial package pricing, and markup parsing.\n   - `app/texts.py`: Persian UI copy, error strings, order status labels, and tracking messages.\n   - `app/states.py`: aiogram FSM state groups (`Checkout`, `Payment`, `RejectReason`, `TrackingNote`, `ProductAdd`, `ProductEdit`, `CustomerSearch`).\n   - `app/edit_utils.py`: Edit-in-place message utilities with `safe_answer` and FSM prompt ID tracking.\n   - `app/keyboards.py`: Inline keyboard builders and callback constants.\n\n2. **Database Models & Schema:**\n   - `app/db/models.py`: Preserved `User.platform_user_id` mapping, 4-column physical stock ledger (`stock = held + sold + reserved + available`), check constraints, order event auditing, and `BalePaymentTransaction` model.\n\n3. **Core Business Logic Services:**\n   - `app/services/__init__.py`: Package export.\n   - `app/services/accounts.py`: Customer account upsert with `platform_user_id`, customer search, deterministic pagination, and Excel (`.xlsx`) export with formula injection sanitization.\n   - `app/services/catalog.py`: Active product catalog browsing, pagination, and detail lookup.\n   - `app/services/products.py`: Admin product CRUD, soft deletion (`active=False`), and stock allocations.\n   - `app/services/cart.py`: Cart line item management, quantity manipulation (`add_or_bump`, `inc`, `dec`, `remove`, `clear`), and price calculation.\n   - `app/services/checkout.py`: Pessimistically-locked atomic checkout, cart draining, stock reservation, and contact details snapshotting.\n   - `app/services/purchase.py`: Payment receipt submission, admin two-stage approval, 2-attempt receipt limit, resubmission, and status transitions.\n\n4. **Tests & Test Configuration:**\n   - `tests/conftest.py`: Async in-memory SQLite fixture and seeded catalog fixture.\n   - `tests/test_validation.py`: 42 validation unit tests.\n   - `tests/test_catalog.py`: 7 catalog tests.\n   - `tests/test_cart.py`: 6 cart tests.\n   - `tests/test_checkout.py`: 12 checkout tests.\n   - `tests/test_purchase.py`: 21 purchase and payment tests.\n   - `tests/test_inventory_schema_increment1.py`: 6 schema and constraint tests.\n   - `tests/test_inventory_lifecycle_increment3.py`: 13 inventory lifecycle and concurrency tests.\n\n5. **Evidence Artifacts:**\n   - `shared/evidence/inc-port-1-verification.json`\n   - `shared/evidence/inc-port-1-summary.log`\n\n---\n\n### Verification Gates & Results\n\n- **Test Suite Execution:**\n  ```bash\n  /opt/data/projects/event-coffee-bot-bale/.venv/bin/pytest\n  ```\n  **Result:** 133 passed in 7.21s (Exit Code: 0)\n\n- **Linter:**\n  ```bash\n  /opt/data/projects/event-coffee-bot-bale/.venv/bin/ruff check .\n  ```\n  **Result:** All checks passed! (Exit Code: 0)\n\n- **Static Type Checking:**\n  ```bash\n  /opt/data/projects/event-coffee-bot-bale/.venv/bin/mypy --strict app\n  ```\n  **Result:** Success: no issues found in 25 source files (Exit Code: 0)\n\n---\n\n### Blockers & Next Steps\n\n- **Blockers:** None.\n- **Next Increment:** Increment 2 (Handlers, Keyboards & Bale Thin Adapters).\n\nINCREMENT_1_DONE",
+    "ttft_ms": 5351,
+    "ttft_stream_ms": 5336,
+    "time_to_request_ms": 277,
+    "type": "result",
+    "duration_ms": 321131,
+    "uuid": "627c82d0-c9bb-465d-9f30-f03687e30bab"
+  },
+  "log_file": "/opt/data/coding/runtime/runs/run-20260901-163157-5a9fa3d4-939a-4b0a-9649-55b3fdc9096e.log",
+  "run_dir": "/opt/data/coding/runtime/runs/run-20260901-163157-5a9fa3d4-939a-4b0a-9649-55b3fdc9096e",
+  "plan_id": "plan-0e7a809a-8d8f-44d0-bc8e-66a0fc7f2d64",
+  "num_turns": 105,
+  "total_cost_usd": 8.1644775,
+  "path_drift_detected": false,
+  "drifted_paths": [],
+  "detected_path_drift": [],
+  "critical_drift_detected": false,
+  "critical_drifted_paths": [],
+  "blocked_scope": false
+}

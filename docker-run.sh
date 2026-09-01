@@ -1,32 +1,32 @@
 #!/usr/bin/env bash
 #
-# Idempotent local stack runner for the Bale Coffee Bot.
+# Idempotent local stack runner for the EVENT Coffee bot.
 #
 #   ./docker-run.sh up      build + run postgres + bot
 #   ./docker-run.sh down    stop and remove containers + network
 #
 # No docker-compose plugin, no --privileged, no host network, no socket mount.
-# Postgres listens on localhost:15440 (isolated from Telegram bot v2 on 15439).
+# Postgres listens on localhost:15439 (non-default to avoid conflicts).
 
 set -euo pipefail
 
 cd "$(dirname "$0")"
 
 DOCKER="${DOCKER:-docker}"
-NETWORK="bale-coffee-net"
-DB_NAME="bale-coffee-db"
-BOT_NAME="bale-coffee-bot"
-DB_PORT="${BALE_COFFEE_DB_PORT:-15440}"
+NETWORK="evcoffee-v2-net"
+DB_NAME="evcoffee-v2-db"
+BOT_NAME="evcoffee-v2-bot"
+DB_PORT="${EVCOFFEE_DB_PORT:-15439}"
+# Default fallback credentials for local development only. In production,
+# POSTGRES_PASSWORD must be explicitly provided in the environment.
 APP_ENV="${APP_ENV:-development}"
-
 if [ "$APP_ENV" = "production" ] && [ -z "${POSTGRES_PASSWORD:-}" ]; then
   echo "ERROR: POSTGRES_PASSWORD must be set when APP_ENV=production" >&2
   exit 1
 fi
-
-PGUSER="bale_coffee"
-PGPASSWORD="${POSTGRES_PASSWORD:-bale_dev_pw}"
-DB="bale_coffee"
+PGUSER="event"
+PGPASSWORD="${POSTGRES_PASSWORD:-event_dev_pw}"
+DB="event"
 GIT_REV="$(git rev-parse --short HEAD 2>/dev/null || echo "unknown")"
 
 command -v "$DOCKER" >/dev/null 2>&1 || { echo "docker not found: $DOCKER"; exit 1; }
@@ -51,12 +51,14 @@ ensure_network() {
 run_db() {
   ensure_network
   if container_exists "$DB_NAME"; then
+    # Convergence for existing container: safely update restart policy
     docker update --restart unless-stopped "$DB_NAME" >/dev/null 2>&1 || true
 
+    # Check if container has healthcheck configured
     local hc
     hc="$(docker inspect -f '{{json .Config.Healthcheck}}' "$DB_NAME" 2>/dev/null || echo "null")"
     if [ "$hc" = "null" ] || [ -z "$hc" ]; then
-      echo "WARNING: $DB_NAME exists without Docker HEALTHCHECK."
+      echo "WARNING: $DB_NAME exists without Docker HEALTHCHECK. Docker CLI does not support adding healthchecks to existing containers via 'docker update'. Container must be recreated during maintenance to attach HEALTHCHECK."
     fi
 
     if ! container_running "$DB_NAME"; then
@@ -70,8 +72,8 @@ run_db() {
     docker run -d --name "$DB_NAME" \
       --network "$NETWORK" \
       --restart unless-stopped \
-      --label "com.balecoffee.service=database" \
-      --label "com.balecoffee.git_rev=${GIT_REV}" \
+      --label "com.eventcoffee.service=database" \
+      --label "com.eventcoffee.git_rev=${GIT_REV}" \
       --health-cmd "pg_isready -U ${PGUSER} -d ${DB}" \
       --health-interval 10s \
       --health-timeout 5s \
@@ -81,7 +83,7 @@ run_db() {
       -e POSTGRES_USER="$PGUSER" \
       -e POSTGRES_PASSWORD="$PGPASSWORD" \
       -e POSTGRES_DB="$DB" \
-      -v bale-coffee-pgdata:/var/lib/postgresql/data \
+      -v evcoffee-v2-pgdata:/var/lib/postgresql/data \
       postgres:16-alpine
   fi
 
@@ -108,17 +110,16 @@ run_bot() {
     docker rm -f "$BOT_NAME"
   fi
   echo "building bot image"
-  docker build -t bale-coffee-bot:latest .
+  docker build -t evcoffee-v2-bot:latest .
   echo "starting bot container $BOT_NAME"
   docker run -d --name "$BOT_NAME" \
     --network "$NETWORK" \
     --restart unless-stopped \
-    --label "com.balecoffee.service=bot" \
-    --label "com.balecoffee.git_rev=${GIT_REV}" \
+    --label "com.eventcoffee.service=bot" \
+    --label "com.eventcoffee.git_rev=${GIT_REV}" \
     --env-file .env \
     -e DATABASE_URL="postgresql+asyncpg://${PGUSER}:${PGPASSWORD}@${DB_NAME}:5432/${DB}" \
-    -p "8081:8081" \
-    bale-coffee-bot:latest
+    evcoffee-v2-bot:latest
   echo "bot started — follow logs with: $DOCKER logs -f $BOT_NAME"
 }
 
@@ -133,7 +134,7 @@ down() {
     echo "removing network $NETWORK"
     docker network rm "$NETWORK" >/dev/null 2>&1 || true
   fi
-  echo "stack is down (data volume bale-coffee-pgdata kept)"
+  echo "stack is down (data volume evcoffee-v2-pgdata kept)"
 }
 
 check_status() {

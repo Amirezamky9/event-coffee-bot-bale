@@ -13,6 +13,7 @@ def _parse_id_list(value: str) -> list[int]:
     if not raw:
         return []
     if value.strip().startswith("["):
+        # Accept "[]" or "[1,2,3]" as-is.
         import ast
 
         parsed = ast.literal_eval(value.strip())
@@ -22,7 +23,7 @@ def _parse_id_list(value: str) -> list[int]:
 
 
 class Settings(BaseSettings):
-    """Env-driven settings for Bale Coffee Bot."""
+    """Env-driven settings. A value is only used at runtime by callers."""
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -43,7 +44,7 @@ class Settings(BaseSettings):
     database_url: str = ""
     test_database_url: str = ""
 
-    # Health & Heartbeat internal server settings (isolated port 8081 for Bale bot)
+    # Health & Heartbeat internal server settings
     health_host: str = "127.0.0.1"
     health_port: int = 8081
     health_probe_enabled: bool = True
@@ -72,7 +73,7 @@ class Settings(BaseSettings):
     @property
     def admin_contact_label(self) -> str:
         """Human-readable support contact for customers: the configured
-        username when present, else the lowest admin's numeric id."""
+        username when present, else the first admin's numeric id."""
         if self.admin_contact.strip():
             return self.admin_contact.strip()
         ids = sorted(self.admin_ids)

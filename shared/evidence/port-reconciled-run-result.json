@@ -1,0 +1,74 @@
+{
+  "status": "completed",
+  "session_id": "3aa5ab7e-8f4c-4f8c-aace-15c0a67e40f3",
+  "exit_code": 0,
+  "duration_seconds": 100.31322706397623,
+  "command": "execute",
+  "repo_root": "/opt/data/projects/event-coffee-bot-bale",
+  "result_text": "PORT_RECONCILED /opt/data/projects/event-coffee-bot-bale/shared/evidence/PORT_RECONCILED.md",
+  "error_message": "",
+  "raw_json": {
+    "is_error": false,
+    "duration_api_ms": 98829,
+    "num_turns": 20,
+    "stop_reason": "end_turn",
+    "session_id": "3aa5ab7e-8f4c-4f8c-aace-15c0a67e40f3",
+    "total_cost_usd": 1.4843944999999998,
+    "usage": {
+      "input_tokens": 141975,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 590189,
+      "output_tokens": 18250,
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 0,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "",
+      "iterations": [],
+      "speed": "standard"
+    },
+    "modelUsage": {
+      "claude-opus-5": {
+        "inputTokens": 145110,
+        "outputTokens": 18550,
+        "cacheReadInputTokens": 590189,
+        "cacheCreationInputTokens": 0,
+        "webSearchRequests": 0,
+        "costUSD": 1.4843944999999998,
+        "contextWindow": 200000,
+        "maxOutputTokens": 64000,
+        "canonicalModel": "claude-opus-5",
+        "provider": "firstParty"
+      }
+    },
+    "permission_denials": [],
+    "terminal_reason": "completed",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "subtype": "success",
+    "api_error_status": null,
+    "result": "PORT_RECONCILED /opt/data/projects/event-coffee-bot-bale/shared/evidence/PORT_RECONCILED.md",
+    "ttft_ms": 5310,
+    "ttft_stream_ms": 5308,
+    "time_to_request_ms": 476,
+    "type": "result",
+    "duration_ms": 98698,
+    "uuid": "48cbfbb2-af6d-467b-979f-d00fd0fa2360"
+  },
+  "log_file": "/opt/data/coding/runtime/runs/run-20260901-162501-3aa5ab7e-8f4c-4f8c-aace-15c0a67e40f3.log",
+  "run_dir": "/opt/data/coding/runtime/runs/run-20260901-162501-3aa5ab7e-8f4c-4f8c-aace-15c0a67e40f3",
+  "plan_id": null,
+  "num_turns": 20,
+  "total_cost_usd": 1.4843944999999998,
+  "path_drift_detected": false,
+  "drifted_paths": [],
+  "detected_path_drift": [],
+  "critical_drift_detected": false,
+  "critical_drifted_paths": [],
+  "blocked_scope": false
+}

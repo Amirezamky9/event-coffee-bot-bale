@@ -1,0 +1,11 @@
+[Unit]
+Description=EVENT Coffee Monthly Isolated Restore Drill
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/event-coffee-bot-v2
+ExecStart=/bin/bash %h/event-coffee-bot-v2/restore-drill.sh run
+StandardOutput=journal
+StandardError=journal

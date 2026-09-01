@@ -29,7 +29,7 @@ def test_heartbeat_collector_health_logic() -> None:
     assert collector.is_healthy(now=now + timedelta(seconds=130)) is False
 
     # With fresh Bale call -> healthy
-    collector.record_bale_call(timestamp=now + timedelta(seconds=130))
+    collector.record_telegram_call(timestamp=now + timedelta(seconds=130))
     assert collector.is_healthy(now=now + timedelta(seconds=130)) is True
 
 
@@ -47,7 +47,7 @@ async def test_health_server_endpoints() -> None:
     now = datetime.now(UTC)
     collector = HeartbeatCollector(started_at=now)
     collector.record_db_probe(healthy=True, timestamp=now)
-    collector.record_bale_call(timestamp=now)
+    collector.record_telegram_call(timestamp=now)
 
     server = HealthServer("127.0.0.1", 0, collector)
     await server.start()
@@ -84,7 +84,7 @@ async def test_health_probe_cli() -> None:
     now = datetime.now(UTC)
     collector = HeartbeatCollector(started_at=now)
     collector.record_db_probe(healthy=True, timestamp=now)
-    collector.record_bale_call(timestamp=now)
+    collector.record_telegram_call(timestamp=now)
 
     server = HealthServer("127.0.0.1", 0, collector)
     await server.start()

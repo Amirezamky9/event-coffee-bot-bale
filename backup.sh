@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Bale Coffee Bot DB backup — Hardened custom-format pg_dump, verification, encryption,
+# EVCOFFEE DB backup — Hardened custom-format pg_dump, verification, encryption,
 # status manifest generation, and 14d/8w/6m retention management.
 #
 # Usage:
@@ -23,22 +23,25 @@ cd "$(dirname "$0")"
 
 DOCKER="${DOCKER:-docker}"
 APP_ENV="${APP_ENV:-development}"
-
 if [ "$APP_ENV" = "production" ] && [ -z "${POSTGRES_PASSWORD:-}" ]; then
   echo "ERROR: POSTGRES_PASSWORD must be set when APP_ENV=production" >&2
   exit 1
 fi
-
-DB_NAME="${BALE_COFFEE_DB_NAME:-bale-coffee-db}"
-BOT_NAME="${BALE_COFFEE_BOT_NAME:-bale-coffee-bot}"
-PGUSER="${BALE_COFFEE_PGUSER:-bale_coffee}"
-PGPASSWORD="${POSTGRES_PASSWORD:-bale_dev_pw}"
-DB="${BALE_COFFEE_PGDATABASE:-bale_coffee}"
+DB_NAME="${EVCOFFEE_DB_NAME:-evcoffee-v2-db}"
+BOT_NAME="${EVCOFFEE_BOT_NAME:-evcoffee-v2-bot}"
+PGUSER="${EVCOFFEE_PGUSER:-event}"
+PGPASSWORD="${POSTGRES_PASSWORD:-event_dev_pw}"
+DB="${EVCOFFEE_PGDATABASE:-event}"
 BACKUP_DIR="${BACKUP_DIR:-backups}"
-BACKUP_LOCK_FILE="${BACKUP_LOCK_FILE:-/tmp/bale-coffee-backup.lock}"
+BACKUP_LOCK_FILE="${BACKUP_LOCK_FILE:-/tmp/evcoffee-backup.lock}"
 BACKUP_MIN_DISK_MB="${BACKUP_MIN_DISK_MB:-500}"
 BACKUP_MIN_DISK_PERCENT="${BACKUP_MIN_DISK_PERCENT:-10}"
 BACKUP_KEY_FILE="${BACKUP_KEY_FILE:-/opt/data/keys/backup.key}"
+GDRIVE_SYNC_ENABLED="${GDRIVE_SYNC_ENABLED:-0}"
+GDRIVE_TOKEN_FILE="${GDRIVE_TOKEN_FILE:-/opt/data/google_token.json}"
+GDRIVE_CLIENT_SECRET_FILE="${GDRIVE_CLIENT_SECRET_FILE:-/opt/data/google_client_secret.json}"
+GDRIVE_ROOT_FOLDER_ID="${GDRIVE_ROOT_FOLDER_ID:-14KBouI_Swnhb39WcZ2CARX_bT1BelqIO}"
+GDRIVE_SUBFOLDER="${GDRIVE_SUBFOLDER:-Monitoring/Backups}"
 
 mkdir -p "$BACKUP_DIR"
 
@@ -93,6 +96,7 @@ compute_sha256() {
   fi
 }
 
+# Setup key file path safely without exposing secret in process arguments
 prepare_key_file() {
   local out_var="$1"
   if [ -n "${BACKUP_ENCRYPTION_KEY:-}" ]; then
@@ -110,6 +114,8 @@ prepare_key_file() {
   return 1
 }
 
+# Retention classification (14 daily, 8 weekly/Sunday, 6 monthly/1st)
+# Evaluates existing .dump / .dump.enc files and prunes redundant archives
 run_retention_prune() {
   local dir="$1"
   local can_prune="${2:-false}"
@@ -117,7 +123,7 @@ run_retention_prune() {
   local files=()
   while IFS= read -r f; do
     [ -n "$f" ] && files+=("$f")
-  done < <(ls -1t "$dir"/balecoffee-*.dump "$dir"/balecoffee-*.dump.enc 2>/dev/null || true)
+  done < <(ls -1t "$dir"/evcoffee-*.dump "$dir"/evcoffee-*.dump.enc 2>/dev/null || true)
 
   local total_files=${#files[@]}
   if [ "$total_files" -le 1 ]; then
@@ -130,6 +136,7 @@ run_retention_prune() {
     return 0
   fi
 
+  # ponytail: retention filter using bash date parsing; upgrade to python helper if calendar edge cases expand.
   local keep_files=()
   local daily_count=0
   local weekly_count=0
@@ -139,7 +146,7 @@ run_retention_prune() {
     local fname
     fname="$(basename "$f")"
     local datestr
-    datestr="$(echo "$fname" | sed -E 's/^balecoffee-([0-9]{8})-[0-9]{6}.*$/\1/')"
+    datestr="$(echo "$fname" | sed -E 's/^evcoffee-([0-9]{8})-[0-9]{6}.*$/\1/')"
     if [ ${#datestr} -ne 8 ]; then
       keep_files+=("$f")
       continue
@@ -149,12 +156,14 @@ run_retention_prune() {
     local month="${datestr:4:2}"
     local day="${datestr:6:2}"
 
+    # Daily bucket (keep newest 14)
     if [ "$daily_count" -lt 14 ]; then
       keep_files+=("$f")
       daily_count=$((daily_count + 1))
       continue
     fi
 
+    # Check day of week (Sunday = 0 or 7 in date format)
     local dow
     dow="$(date -d "${year}-${month}-${day}" +%u 2>/dev/null || python3 -c "import datetime; print(datetime.date($year, int('$month'), int('$day')).isoweekday())" 2>/dev/null || echo 0)"
     if [ "$dow" = "7" ] && [ "$weekly_count" -lt 8 ]; then
@@ -163,12 +172,14 @@ run_retention_prune() {
       continue
     fi
 
+    # Check day of month (1st of month)
     if [ "$day" = "01" ] && [ "$monthly_count" -lt 6 ]; then
       keep_files+=("$f")
       monthly_count=$((monthly_count + 1))
       continue
     fi
 
+    # Otherwise mark for prune
     echo "Pruning expired backup: $f"
     rm -f "$f"
     local base="${f%.dump}"
@@ -190,15 +201,16 @@ case "$cmd" in
     fi
 
     ts="$(timestamp_utc)"
-    tmp_file="$BACKUP_DIR/.tmp.balecoffee-${ts}.dump"
-    tmp_enc="$BACKUP_DIR/.tmp.balecoffee-${ts}.dump.enc"
-    tmp_list="$BACKUP_DIR/.tmp.balecoffee-${ts}.list"
+    tmp_file="$BACKUP_DIR/.tmp.evcoffee-${ts}.dump"
+    tmp_enc="$BACKUP_DIR/.tmp.evcoffee-${ts}.dump.enc"
+    tmp_list="$BACKUP_DIR/.tmp.evcoffee-${ts}.list"
     tmp_env=""
-    final_dump="$BACKUP_DIR/balecoffee-${ts}.dump"
-    final_enc="$BACKUP_DIR/balecoffee-${ts}.dump.enc"
-    manifest_file="$BACKUP_DIR/balecoffee-${ts}.manifest.json"
+    final_dump="$BACKUP_DIR/evcoffee-${ts}.dump"
+    final_enc="$BACKUP_DIR/evcoffee-${ts}.dump.enc"
+    manifest_file="$BACKUP_DIR/evcoffee-${ts}.manifest.json"
     temp_key_file=""
 
+    # Trap cleanup of temporary files
     trap 'rm -f "$tmp_file" "$tmp_enc" "$tmp_list" 2>/dev/null || true; [ -n "$tmp_env" ] && rm -f "$tmp_env" 2>/dev/null || true; [ -n "$temp_key_file" ] && [ "$temp_key_file" != "$BACKUP_KEY_FILE" ] && rm -f "$temp_key_file" 2>/dev/null || true' EXIT
 
     tmp_env="$(mktemp "${BACKUP_DIR}/.tmp.env.XXXXXX")"
@@ -214,6 +226,7 @@ case "$cmd" in
     rm -f "$tmp_env"
     tmp_env=""
 
+    # Verify file is not empty
     if [ ! -s "$tmp_file" ]; then
       echo "ERROR: pg_dump produced an empty 0-byte file (BACKUP_CORRUPTED)" >&2
       exit 1
@@ -225,14 +238,17 @@ case "$cmd" in
       exit 1
     fi
 
+    # Compute SHA256 of raw dump
     raw_sha256="$(compute_sha256 "$tmp_file")"
     raw_bytes="$(wc -c < "$tmp_file" | tr -d ' ')"
 
+    # Atomic rename to final dump
     mv "$tmp_file" "$final_dump"
     chmod 600 "$final_dump" 2>/dev/null || true
     local_status="BACKUP_VALIDATED_LOCAL"
     echo "Status: $local_status (file: $final_dump, bytes: $raw_bytes, sha256: $raw_sha256)"
 
+    # Symmetric encryption check (OpenSSL AES-256-CBC with PBKDF2 via secure keyfile)
     encryption_status="ENCRYPTION_KEY_BLOCKED"
     enc_sha256=""
     enc_bytes=0
@@ -249,6 +265,7 @@ case "$cmd" in
           enc_sha256="$(compute_sha256 "$final_enc")"
           enc_bytes="$(wc -c < "$final_enc" | tr -d ' ')"
           echo "Status: $encryption_status (file: $final_enc, bytes: $enc_bytes, sha256: $enc_sha256)"
+          # Plaintext local dump is cleanly removed once encrypted archive is verified
           rm -f "$final_dump"
         else
           echo "WARNING: OpenSSL encryption produced 0-byte output." >&2
@@ -260,17 +277,59 @@ case "$cmd" in
       echo "Notice: No encryption key provided ($BACKUP_KEY_FILE or BACKUP_ENCRYPTION_KEY). Plaintext dump retained locally (ENCRYPTION_KEY_BLOCKED)."
     fi
 
+    # Off-host Google Drive sync check (Fail-closed interface)
     off_host_status="OFF_HOST_BACKUP_BLOCKED_CREDENTIAL"
-    echo "Notice: Off-host backup sync not configured (OFF_HOST_BACKUP_BLOCKED_CREDENTIAL)."
+    target_upload_file="${effective_enc_file:-$final_dump}"
 
-    retention_status="RETENTION_DEFERRED_OFF_HOST_BLOCKED"
-    run_retention_prune "$BACKUP_DIR" false
+    # Attempt Drive upload only if enabled, token file exists and encryption succeeded
+    if [ "$GDRIVE_SYNC_ENABLED" = "1" ] && [ "$encryption_status" = "ENCRYPTION_SUCCESS" ] && [ -f "$GDRIVE_TOKEN_FILE" ] && [ -r "$GDRIVE_TOKEN_FILE" ]; then
+      echo "Attempting off-host Google Drive sync for $(basename "$target_upload_file")..."
+      upload_output=""
+      if upload_output="$(python3 -c "
+import sys, json
+from pathlib import Path
+sys.path.insert(0, '$(pwd)')
+from scripts.gdrive_sync import sync_backup_file
 
+try:
+    res = sync_backup_file(
+        local_path=Path('$target_upload_file'),
+        folder_path='$GDRIVE_SUBFOLDER',
+        root_folder_id='$GDRIVE_ROOT_FOLDER_ID',
+        token_path=Path('$GDRIVE_TOKEN_FILE'),
+        client_secret_path=Path('$GDRIVE_CLIENT_SECRET_FILE'),
+    )
+    print(json.dumps(res))
+except Exception as e:
+    sys.stderr.write(f'Drive sync failed: {e.__class__.__name__}\n')
+    sys.exit(1)
+" 2>&1)"; then
+        off_host_status="OFF_HOST_SYNCED"
+        echo "Status: OFF_HOST_SYNCED (Drive file uploaded and remote retention evaluated)."
+      else
+        off_host_status="OFF_HOST_BACKUP_BLOCKED_CREDENTIAL"
+        echo "Notice: Off-host Google Drive sync failed or credentials invalid (OFF_HOST_BACKUP_BLOCKED_CREDENTIAL)."
+      fi
+    else
+      echo "Notice: Off-host credentials or encryption not active (OFF_HOST_BACKUP_BLOCKED_CREDENTIAL)."
+    fi
+
+    # Retention decision
+    if [ "$off_host_status" = "OFF_HOST_SYNCED" ]; then
+      retention_status="RETENTION_PRUNED"
+      run_retention_prune "$BACKUP_DIR" true
+    else
+      retention_status="RETENTION_DEFERRED_OFF_HOST_BLOCKED"
+      run_retention_prune "$BACKUP_DIR" false
+    fi
+
+    # Metadata & Git commit
     git_sha="$(git rev-parse HEAD 2>/dev/null || echo "unknown")"
     db_image_digest="$(docker inspect --format='{{index .RepoDigests 0}}' "$DB_NAME" 2>/dev/null || echo "unknown")"
-    bot_image_digest="$(docker inspect --format='{{index .RepoDigests 0}}' "$BOT_NAME" 2>/dev/null || docker inspect --format='{{index .RepoDigests 0}}' "bale-coffee-bot:latest" 2>/dev/null || echo "unknown")"
+    bot_image_digest="$(docker inspect --format='{{index .RepoDigests 0}}' "$BOT_NAME" 2>/dev/null || docker inspect --format='{{index .RepoDigests 0}}' "evcoffee-v2-bot:latest" 2>/dev/null || echo "unknown")"
     utc_now="$(iso_timestamp_utc)"
 
+    # Write secret-free atomic manifest using safe env serialization
     tmp_manifest="${manifest_file}.tmp"
     MANIFEST_TMP_FILE="$tmp_manifest" \
     MANIFEST_UTC_NOW="$utc_now" \
@@ -306,7 +365,8 @@ data = {
     'db_image_digest': os.environ.get('MANIFEST_DB_IMAGE_DIGEST'),
     'bot_image_digest': os.environ.get('MANIFEST_BOT_IMAGE_DIGEST'),
     'artifacts_inventory': {
-        'database_target': os.environ.get('MANIFEST_DB')
+        'database_target': os.environ.get('MANIFEST_DB'),
+        'runbook_reference': 'docs/operations/EXTERNAL-MONITOR-CONTRACT.md'
     }
 }
 with open(os.environ['MANIFEST_TMP_FILE'], 'w') as f:
@@ -318,17 +378,17 @@ with open(os.environ['MANIFEST_TMP_FILE'], 'w') as f:
     ;;
 
   list)
-    files="$(ls -1t "$BACKUP_DIR"/balecoffee-*.dump "$BACKUP_DIR"/balecoffee-*.dump.enc 2>/dev/null || true)"
+    files="$(ls -1t "$BACKUP_DIR"/evcoffee-*.dump "$BACKUP_DIR"/evcoffee-*.dump.enc 2>/dev/null || true)"
     if [ -z "$files" ]; then
       echo "no backups found in $BACKUP_DIR"
     else
       echo "=== Recent Backups in $BACKUP_DIR ==="
-      ls -lht "$BACKUP_DIR"/balecoffee-*.dump "$BACKUP_DIR"/balecoffee-*.dump.enc 2>/dev/null || true
+      ls -lht "$BACKUP_DIR"/evcoffee-*.dump "$BACKUP_DIR"/evcoffee-*.dump.enc 2>/dev/null || true
     fi
     ;;
 
   validate)
-    latest="$(ls -1t "$BACKUP_DIR"/balecoffee-*.dump "$BACKUP_DIR"/balecoffee-*.dump.enc 2>/dev/null | head -n1 || true)"
+    latest="$(ls -1t "$BACKUP_DIR"/evcoffee-*.dump "$BACKUP_DIR"/evcoffee-*.dump.enc 2>/dev/null | head -n1 || true)"
     if [ -z "$latest" ]; then
       echo "no backup found to validate in $BACKUP_DIR" >&2
       exit 1
@@ -363,7 +423,7 @@ with open(os.environ['MANIFEST_TMP_FILE'], 'w') as f:
     ;;
 
   status)
-    latest_manifest="$(ls -1t "$BACKUP_DIR"/balecoffee-*.manifest.json 2>/dev/null | head -n1 || true)"
+    latest_manifest="$(ls -1t "$BACKUP_DIR"/evcoffee-*.manifest.json 2>/dev/null | head -n1 || true)"
     if [ -z "$latest_manifest" ]; then
       echo "no backup manifest found in $BACKUP_DIR"
       exit 0

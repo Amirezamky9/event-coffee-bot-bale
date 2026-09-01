@@ -1,0 +1,121 @@
+<analysis>
+The continuation audit is not fully verified in the current repository state. The final quality command produced mixed results: Ruff passed, strict mypy passed, but the focused pytest gate failed because `tests/test_models.py` is absent. Pytest collected no tests and exited with code 4. Therefore the existing `INC1_AUDIT_DONE` marker and the recorded “23 passed” focused result cannot currently be treated as confirmed.
+
+The current tree also differs from the earlier expected reconciliation: `tests/test_models.py` is deleted, and `app/db/models.py` currently defines `User.tg_id` rather than the previously described `platform_user_id`. The intentional `app/handlers/manager.py` changes remain part of the current state and were not treated as something to revert.
+
+</analysis>
+
+<summary>
+## Primary request
+
+Reconcile and audit the Bale port in:
+
+`/opt/data/projects/event-coffee-bot-bale`
+
+against the Telegram baseline:
+
+`/opt/data/projects/event-coffee-bot-v2`
+
+at SHA:
+
+`b6159d2d9216d821c0cfd2c34ae5b469ca99607d`
+
+Required checks included:
+
+- preserve useful ahead-of-phase work;
+- run the full current test suite;
+- run Ruff formatting and `ruff check .`;
+- run `mypy --strict app`;
+- perform a safe secret scan without opening `runtime.env`;
+- verify the Telegram baseline remains unchanged and clean;
+- update only:
+  - `shared/evidence/inc-port-1-audit.md`
+  - `shared/evidence/inc-port-1-audit.json`
+- do not modify `shared/evidence/PORT_RECONCILED.md`;
+- do not commit, push, deploy, or make live calls;
+- emit `INC1_AUDIT_DONE` only when the evidence is real.
+
+## Chronology and results
+
+1. The repository already contained Increment 1 work plus substantial later-phase functionality.
+2. Later-phase handlers, keyboards, services, operations tooling, systemd files, and regression tests were intended to be retained as completed-ahead-of-phase.
+3. Earlier recorded checks reported:
+   - full suite: 293 passed, 126 failed;
+   - focused gate: 23 passed;
+   - Ruff: passed;
+   - strict mypy: passed;
+   - Telegram baseline SHA and cleanliness: passed;
+   - protected runtime environment: not opened.
+4. The latest verification command was:
+
+   `.venv/bin/ruff check . && .venv/bin/mypy --strict app && .venv/bin/pytest tests/test_cart.py tests/test_checkout.py tests/test_models.py`
+
+5. Latest actual result:
+   - Ruff: passed;
+   - mypy: passed, no issues in 25 source files;
+   - pytest: failed with exit code 4;
+   - pytest collected 0 tests;
+   - failure: `tests/test_models.py` does not exist.
+
+## Relevant files and current state
+
+- `app/handlers/manager.py`
+  - Contains the intentional admin/customer/order/payment handler implementation.
+  - Its current changes remain retained.
+- `app/db/models.py`
+  - Current working-tree schema defines `User.tg_id`.
+  - It does not currently match the previously described `platform_user_id` schema.
+- `app/services/accounts.py`
+  - Current file contains service logic using the `tg_id` public/API naming.
+  - Its ORM field usage must be reconciled with the actual model before claiming the audit complete.
+- `tests/test_models.py`
+  - Currently deleted.
+  - This directly invalidates the recorded focused command and its claimed 23 passing tests.
+- `shared/evidence/inc-port-1-audit.md`
+  - Currently records `23 passed` and `INC1_AUDIT_DONE`.
+  - That result is stale relative to the latest verification.
+- `shared/evidence/inc-port-1-audit.json`
+  - Currently records the same stale focused-gate result and completion marker.
+- `shared/evidence/PORT_RECONCILED.md`
+  - Must remain untouched.
+
+## Errors and fixes
+
+- Initial plain `pytest` used the wrong interpreter and lacked SQLAlchemy.
+  - The repository virtual environment was correctly used afterward.
+- Earlier stale ORM identifiers and fixture mismatches were reportedly repaired.
+- Ruff currently passes.
+- Strict mypy currently passes.
+- The latest blocking error is not a Ruff or mypy issue:
+  - pytest cannot find `tests/test_models.py`;
+  - the focused gate therefore did not run.
+
+## Problem solving conclusion
+
+The audit cannot honestly remain marked complete with the current evidence. The completion marker, focused test count, and related evidence need correction after the missing model test and schema mismatch are reconciled. The full current suite also remains red based on the previously recorded 293-pass/126-fail run.
+
+## Pending tasks
+
+- Restore or otherwise reconcile the authoritative model test required by the focused gate.
+- Reconcile `User.tg_id` versus `User.platform_user_id` consistently across models, services, handlers, and tests.
+- Re-run:
+  - focused Increment 1 tests;
+  - full current suite;
+  - Ruff;
+  - strict mypy;
+  - baseline SHA/cleanliness checks;
+  - safe secret scan.
+- Update the two audit evidence files so their claims match actual command results.
+- Do not leave `INC1_AUDIT_DONE` unless the focused gate and all recorded evidence are real.
+- Later product work remains:
+  - native Bale payment engine;
+  - native payment callbacks and inquiry;
+  - dual-rail payment reconciliation;
+  - idempotency and replay protection;
+  - background reconciliation;
+  - ahead-of-phase integration repairs;
+  - final complete-suite quality gates.
+
+## Current work status
+
+The audit is blocked by the missing `tests/test_models.py` file and the current model identifier discrepancy. Ruff and strict mypy are green, but the focused Increment 1 gate is not verified. The repository should not be reported as fully audited or complete until those inconsistencies are resolved and the evidence files are corrected.

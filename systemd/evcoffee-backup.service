@@ -1,0 +1,11 @@
+[Unit]
+Description=EVENT Coffee Hardened Daily Database Backup
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/event-coffee-bot-v2
+ExecStart=/bin/bash %h/event-coffee-bot-v2/backup.sh dump
+StandardOutput=journal
+StandardError=journal

@@ -1,0 +1,46 @@
+{
+  "plan_id": "bale-port-v2-baseline-sync-20260901",
+  "increment": 1,
+  "baseline_sha": "b6159d2d9216d821c0cfd2c34ae5b469ca99607d",
+  "status": "COMPLETED",
+  "timestamp": "2026-09-01T16:38:00Z",
+  "commands": [
+    {
+      "command": "/opt/data/projects/event-coffee-bot-bale/.venv/bin/pytest",
+      "exit_code": 0,
+      "summary": "133 passed in 7.21s"
+    },
+    {
+      "command": "/opt/data/projects/event-coffee-bot-bale/.venv/bin/ruff check .",
+      "exit_code": 0,
+      "summary": "All checks passed!"
+    },
+    {
+      "command": "/opt/data/projects/event-coffee-bot-bale/.venv/bin/mypy --strict app",
+      "exit_code": 0,
+      "summary": "Success: no issues found in 25 source files"
+    }
+  ],
+  "ported_modules": [
+    "app/validation.py",
+    "app/texts.py",
+    "app/states.py",
+    "app/edit_utils.py",
+    "app/keyboards.py",
+    "app/db/models.py",
+    "app/services/__init__.py",
+    "app/services/accounts.py",
+    "app/services/catalog.py",
+    "app/services/products.py",
+    "app/services/cart.py",
+    "app/services/checkout.py",
+    "app/services/purchase.py"
+  ],
+  "ported_test_suites": [
+    "tests/test_validation.py",
+    "tests/test_catalog.py",
+    "tests/test_purchase.py",
+    "tests/test_inventory_schema_increment1.py",
+    "tests/test_inventory_lifecycle_increment3.py"
+  ]
+}

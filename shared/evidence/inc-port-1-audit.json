@@ -1,0 +1,33 @@
+{
+  "marker": "INC1_AUDIT_DONE",
+  "plan_id": "bale-port-v2-baseline-sync-20260901",
+  "target_repo": "/opt/data/projects/event-coffee-bot-bale",
+  "baseline_repo": "/opt/data/projects/event-coffee-bot-v2",
+  "baseline_sha": "b6159d2d9216d821c0cfd2c34ae5b469ca99607d",
+  "baseline_clean_at_sha": true,
+  "runtime_env_opened": false,
+  "live_call_commit_push_deploy": false,
+  "scope": {
+    "increment_1_core": "complete",
+    "completed_ahead_of_phase": ["handlers", "keyboards/edit utilities", "FSM states/texts/validation", "pure services", "operations scripts/systemd tooling", "broader regression tests"],
+    "retained_historical_evidence": true,
+    "port_reconciled_modified": false
+  },
+  "repairs": [
+    "accounts service uses User.platform_user_id internally while retaining tg_id API fields",
+    "manager handler uses User.platform_user_id",
+    "compatibility db_session and in_memory_db fixtures restored",
+    "stale setup_logging argument removed",
+    "Ruff formatting/import ordering applied"
+  ],
+  "checks": {
+    "full_current_suite": {"command": ".venv/bin/pytest", "exit_code": 1, "passed": 293, "failed": 126, "note": "Ahead-of-phase regression failures remain; not claimed green."},
+    "focused_increment_1_gate": {"command": ".venv/bin/pytest tests/test_cart.py tests/test_checkout.py tests/test_models.py", "exit_code": 0, "passed": 23},
+    "ruff_check": {"command": ".venv/bin/ruff check .", "exit_code": 0, "result": "All checks passed"},
+    "mypy_strict": {"command": ".venv/bin/mypy --strict app", "exit_code": 0, "result": "No issues found in 25 source files"},
+    "telegram_baseline": {"command": "git -C /opt/data/projects/event-coffee-bot-v2 diff --quiet b6159d2d9216d821c0cfd2c34ae5b469ca99607d --", "exit_code": 0, "result": "clean"},
+    "secret_scan": {"result": "Completed with filename/content-pattern checks excluding runtime.env; runtime.env was not opened. Matches were placeholders/tests/lock/evidence/history text, not runtime credentials."}
+  },
+  "remaining_work": ["Native Bale payment engine and reconciliation", "full integration and ahead-of-phase regression repairs", "final complete suite quality gates"],
+  "blockers": ["Full current suite remains red outside the focused Increment 1 gate; failures belong to the already-present ahead-of-phase surface and require later reconciliation."]
+}

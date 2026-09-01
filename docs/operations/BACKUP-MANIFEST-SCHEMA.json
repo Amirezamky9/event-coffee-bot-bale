@@ -1,0 +1,91 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "BackupManifest",
+  "description": "Secret-free manifest metadata for EVENT Coffee PostgreSQL backups",
+  "type": "object",
+  "required": [
+    "utc_timestamp",
+    "local_status",
+    "encryption_status",
+    "off_host_status",
+    "retention_status"
+  ],
+  "properties": {
+    "utc_timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC timestamp of the backup run (ISO-8601)"
+    },
+    "backup_file": {
+      "type": ["string", "null"],
+      "description": "Path to local unencrypted backup file if retained"
+    },
+    "bytes": {
+      "type": ["integer", "null"],
+      "description": "Raw unencrypted backup size in bytes"
+    },
+    "sha256": {
+      "type": ["string", "null"],
+      "description": "SHA-256 hash of the unencrypted backup archive"
+    },
+    "local_status": {
+      "type": "string",
+      "enum": [
+        "BACKUP_VALIDATED_LOCAL",
+        "BACKUP_CORRUPTED",
+        "BACKUP_FAILED_DISK"
+      ]
+    },
+    "encryption_status": {
+      "type": "string",
+      "enum": [
+        "ENCRYPTION_SUCCESS",
+        "ENCRYPTION_KEY_BLOCKED"
+      ]
+    },
+    "encrypted_file": {
+      "type": ["string", "null"],
+      "description": "Path to encrypted archive if encryption was performed"
+    },
+    "bytes_enc": {
+      "type": ["integer", "null"],
+      "description": "Encrypted archive size in bytes"
+    },
+    "sha256_enc": {
+      "type": ["string", "null"],
+      "description": "SHA-256 hash of the encrypted backup archive"
+    },
+    "off_host_status": {
+      "type": "string",
+      "enum": [
+        "OFF_HOST_SYNCED",
+        "OFF_HOST_BACKUP_BLOCKED_CREDENTIAL"
+      ]
+    },
+    "retention_status": {
+      "type": "string",
+      "enum": [
+        "RETENTION_PRUNED",
+        "RETENTION_DEFERRED_OFF_HOST_BLOCKED",
+        "RETENTION_NO_PRUNE_NEEDED"
+      ]
+    },
+    "git_release_sha": {
+      "type": "string",
+      "description": "Git commit SHA at the time of backup"
+    },
+    "db_image_digest": {
+      "type": "string",
+      "description": "Docker image digest for PostgreSQL"
+    },
+    "bot_image_digest": {
+      "type": "string",
+      "description": "Docker image digest for the Bot"
+    },
+    "artifacts_inventory": {
+      "type": "object",
+      "description": "Inventory of database targets and documentation references"
+    }
+  },
+  "additionalProperties": false
+}

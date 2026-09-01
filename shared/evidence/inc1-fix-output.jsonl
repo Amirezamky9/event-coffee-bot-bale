@@ -1,0 +1,34 @@
+All three Phase 2 Increment 1 acceptance issues have been fixed and verified:
+
+### 1. Summary of Fixes
+1. **SQLAlchemy Typed Relationships (`app/db/models.py`)**:
+   - Added typed `relationship()` attributes with consistent `back_populates` and cascades:
+     - `User`: `orders`, `cart_items`
+     - `Product`: `cart_items`
+     - `Order`: `user`, `items`, `events`, `receipts`, `admin_deliveries`, `payment_transactions`
+     - `CartItem`: `user`, `product`
+     - `OrderItem`: `order`
+     - `OrderEvent`: `order`
+     - `PaymentReceipt`: `order`, `admin_deliveries`
+     - `AdminReceiptDelivery`: `order`, `receipt`
+     - `BalePaymentTransaction`: `order`
+   - Added integration test in `tests/test_models.py::test_orm_relationships`.
+2. **Card Number Placeholder (`.env.example`)**:
+   - Replaced realistic card digits with explicit non-credential placeholder `0000000000000000`.
+   - Added regression test in `tests/test_config.py::test_env_example_has_safe_card_placeholder`.
+3. **Dead GDrive Sync Branch (`backup.sh`)**:
+   - Removed the unsupported `GDRIVE_SYNC_ENABLED=1` script invocation of missing `scripts.gdrive_sync` and unused `GDRIVE_*` variables.
+   - Retained PostgreSQL custom-format (`-Fc`), `pg_restore` list validation, AES-256-CBC/PBKDF2 encryption, safe local retention pruning (14d/8w/6m), and secret-safe manifest generation.
+   - Added regression check in `tests/test_operations.py::test_backup_script_syntax_and_options`.
+
+### 2. Validation & Evidence
+- `uv sync`: Exit code 0
+- `pytest -v`: Exit code 0 (26 passed)
+- `ruff check .`: Exit code 0
+- `ruff format --check .`: Exit code 0
+- `mypy --strict app/`: Exit code 0
+- `bash -n docker-run.sh backup.sh`: Exit code 0
+- `docker build -t bale-coffee-bot:test-inc1-fix .`: Exit code 0
+- Evidence logged to `shared/evidence/inc1-fix-*.log` and `shared/evidence/inc1-fix-summary.log`.
+
+Changes have been committed to git (`commit 9865206`). Forbidden scope remains strictly absent.

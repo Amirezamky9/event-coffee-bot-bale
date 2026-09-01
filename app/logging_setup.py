@@ -1,17 +1,27 @@
-"""Standard logging setup with structured formatting and zero secret exposure."""
+"""Structured logging setup. No secrets are ever written to logs."""
+
+from __future__ import annotations
 
 import logging
-import sys
+
+from app.config import get_settings
+
+_CONFIGURED = False
 
 
-def setup_logging(log_level: str = "INFO") -> None:
-    level = getattr(logging, log_level.upper(), logging.INFO)
+def setup_logging() -> None:
+    """Configure root handlers once, at process startup."""
+    global _CONFIGURED
+    if _CONFIGURED:
+        return
+    level = get_settings().log_level.upper()
     logging.basicConfig(
-        level=level,
+        level=getattr(logging, level, logging.INFO),
         format="%(asctime)s | %(levelname)-7s | %(name)s | %(message)s",
-        handlers=[logging.StreamHandler(sys.stdout)],
-        force=True,
     )
-    # Silence overly verbose third-party loggers
-    logging.getLogger("aiosqlite").setLevel(logging.WARNING)
-    logging.getLogger("aiogram.event").setLevel(logging.INFO)
+    _CONFIGURED = True
+
+
+def get_logger(name: str) -> logging.Logger:
+    setup_logging()
+    return logging.getLogger(name)
