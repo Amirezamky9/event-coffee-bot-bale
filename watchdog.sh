@@ -25,12 +25,17 @@ CURL="${CURL:-curl}"
 BOT_NAME="${EVCOFFEE_BOT_NAME:-evcoffee-bale-bot}"
 DB_NAME="${EVCOFFEE_DB_NAME:-evcoffee-bale-db}"
 PGUSER="${EVCOFFEE_PGUSER:-event}"
-PGPASSWORD="${POSTGRES_PASSWORD:-event_dev_pw}"
+if [ -z "${POSTGRES_PASSWORD:-}" ]; then
+  echo "ERROR: POSTGRES_PASSWORD must be set" >&2; exit 3
+fi
+PGPASSWORD="${POSTGRES_PASSWORD}"
 DB="${EVCOFFEE_PGDATABASE:-event}"
 BACKUP_DIR="${BACKUP_DIR:-backups}"
 
 WATCHDOG_STATE_FILE="${WATCHDOG_STATE_FILE:-/opt/data/monitoring/watchdog_state.json}"
-WATCHDOG_LOCK_FILE="${WATCHDOG_LOCK_FILE:-/tmp/evcoffee-watchdog.lock}"
+WATCHDOG_LOCK_FILE="${WATCHDOG_LOCK_FILE:-.watchdog.lock}"
+WATCHDOG_TMP_DIR="${WATCHDOG_TMP_DIR:-.watchdog-tmp}"
+mkdir -p "$WATCHDOG_TMP_DIR" 2>/dev/null || true
 WATCHDOG_MIN_DISK_MB="${WATCHDOG_MIN_DISK_MB:-2048}"
 WATCHDOG_MIN_DISK_PERCENT="${WATCHDOG_MIN_DISK_PERCENT:-15}"
 WATCHDOG_MIN_RAM_MB="${WATCHDOG_MIN_RAM_MB:-256}"
@@ -40,7 +45,7 @@ WATCHDOG_COOLDOWN_MINUTES="${WATCHDOG_COOLDOWN_MINUTES:-60}"
 WATCHDOG_RECOVERY_SUCCESS_COUNT="${WATCHDOG_RECOVERY_SUCCESS_COUNT:-1}"
 BALE_ALERT_ADMIN_ID="${BALE_ALERT_ADMIN_ID:-7248312557}"
 BALE_ALERT_TOKEN="${BALE_ALERT_TOKEN:-}"
-BALE_API_BASE="${BALE_API_BASE:-https://tapi.bale.ai}"
+BALE_API_BASE="${BALE_API_BASE-https://tapi.bale.ai}"
 RESTORE_DRILL_RECEIPT_FILE="${RESTORE_DRILL_RECEIPT_FILE:-/opt/data/monitoring/restore_drill.json}"
 
 command -v "$DOCKER" >/dev/null 2>&1 || { echo "ERROR: docker not found: $DOCKER" >&2; exit 3; }
@@ -59,12 +64,55 @@ acquire_lock() {
   fi
 }
 
-# Local-only alert logging; no external transport until a Bale alert endpoint is provisioned.
+# Send a text alert through the configured Bale Bot API and keep failures generic.
 send_alert() {
   local message="$1"
   local alert_log="${WATCHDOG_ALERT_LOG:-/var/log/evcoffee-bale-watchdog-alerts.log}"
-  echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] ALERT: $message" >> "$alert_log" 2>/dev/null || true
+  local alert_line="[$(date -u +%Y-%m-%dT%H:%M:%SZ)] ALERT: $message"
+  echo "$alert_line" >> "$alert_log" 2>/dev/null || true
   echo "ALERT: $message" >&2
+
+  if [ -z "$BALE_ALERT_TOKEN" ] || ! python3 - "$BALE_API_BASE" <<'PY'
+import sys
+from urllib.parse import urlsplit
+
+base = urlsplit(sys.argv[1])
+sys.exit(0 if base.scheme in {"http", "https"} and base.hostname and not base.query and not base.fragment and not base.username and not base.password else 1)
+PY
+  then
+    echo "Bale alert transport disabled: invalid configuration" >&2
+    return 0
+  fi
+
+  local endpoint response_file curl_error_file http_code curl_status
+  mkdir -p "$WATCHDOG_TMP_DIR"
+  chmod 700 "$WATCHDOG_TMP_DIR"
+
+  if [ -z "$BALE_ALERT_ADMIN_ID" ]; then
+    echo "Bale alert transport disabled: invalid configuration" >&2
+    return 0
+  fi
+  endpoint="${BALE_API_BASE%/}/bot${BALE_ALERT_TOKEN}/sendMessage"
+  response_file="$(mktemp "$WATCHDOG_TMP_DIR/evcoffee-bale-alert.XXXXXX")"
+  curl_error_file="$(mktemp "$WATCHDOG_TMP_DIR/evcoffee-bale-alert-error.XXXXXX")"
+  http_code=""
+  if http_code="$("$CURL" --silent --show-error --max-time 10 \
+      --output "$response_file" --write-out '%{http_code}' \
+      --data-urlencode "chat_id=$BALE_ALERT_ADMIN_ID" \
+      --data-urlencode "text=$message" "$endpoint" 2>"$curl_error_file")"; then
+    curl_status=0
+  else
+    curl_status=$?
+  fi
+  rm -f "$response_file" "$curl_error_file"
+
+  if [ "$curl_status" -ne 0 ]; then
+    echo "Bale alert transport failed" >&2
+  elif [ "$http_code" = "409" ]; then
+    echo "Bale alert conflict (HTTP 409)" >&2
+  elif [[ "$http_code" != 2?? ]]; then
+    echo "Bale alert transport failed (HTTP error)" >&2
+  fi
   return 0
 }
 
@@ -131,7 +179,7 @@ except Exception:
 
 run_watchdog() {
   local db_env_file=""
-  trap '[ -n "$db_env_file" ] && rm -f "$db_env_file" 2>/dev/null || true' EXIT
+  trap '[ -n "${db_env_file:-}" ] && rm -f "$db_env_file" 2>/dev/null || true' EXIT
   acquire_lock "$WATCHDOG_LOCK_FILE"
 
   local utc_now
@@ -181,7 +229,7 @@ run_watchdog() {
     fi
 
     # Pass PGPASSWORD via mode-600 temporary env-file to prevent exposure in process argv
-    db_env_file="$(mktemp /tmp/evcoffee-wdenv.XXXXXX)"
+    db_env_file="$(mktemp "$WATCHDOG_TMP_DIR/evcoffee-wdenv.XXXXXX")"
     chmod 600 "$db_env_file"
     printf 'PGPASSWORD=%s\n' "$PGPASSWORD" > "$db_env_file"
     if docker exec --env-file "$db_env_file" "$DB_NAME" psql -U "$PGUSER" -d "$DB" -c "SELECT 1;" >/dev/null 2>&1; then
@@ -428,9 +476,9 @@ with open('$tmp_state', 'w') as f:
       msg="[EVCOFFEE WATCHDOG RECOVERED] All systems healthy. Status: OK. Timestamp: $utc_now"
     else
       local fails warns grp
-      fails="$(echo "$eval_result" | python3 -c "import json, sys; print(','.join(json.load(sys.stdin)['failed_checks']))")"
-      warns="$(echo "$eval_result" | python3 -c "import json, sys; print(','.join(json.load(sys.stdin)['warning_checks']))")"
-      grp="$(echo "$eval_result" | python3 -c "import json, sys; print(json.load(sys.stdin).get('outage_group') or 'NONE')")"
+      fails=$(printf '%s' "$eval_result" | python3 -c 'import json,sys; print(",".join(json.load(sys.stdin)["failed_checks"]))')
+      warns=$(printf '%s' "$eval_result" | python3 -c 'import json,sys; print(",".join(json.load(sys.stdin)["warning_checks"]))')
+      grp=$(printf '%s' "$eval_result" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("outage_group") or "NONE")')
       msg="[EVCOFFEE WATCHDOG ALERT] Status: $overall_status. Failed: [${fails}]. Warnings: [${warns}]. Outage Group: ${grp}. Timestamp: $utc_now"
     fi
     send_alert "$msg" || true

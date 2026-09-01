@@ -9,6 +9,14 @@ import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _watchdog_test_password(monkeypatch):
+    monkeypatch.setenv("POSTGRES_PASSWORD", "test-db-password")
+
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WATCHDOG_SH = REPO_ROOT / "watchdog.sh"
 
@@ -169,6 +177,7 @@ def test_watchdog_all_healthy_exit_0(tmp_path):
     env["WATCHDOG_MIN_DISK_PERCENT"] = "1"
     env["WATCHDOG_MIN_RAM_MB"] = "10"
     env["WATCHDOG_BACKUP_MAX_AGE_HOURS"] = "26"
+    env["POSTGRES_PASSWORD"] = "test-db-password"
 
     res = subprocess.run(
         ["bash", str(WATCHDOG_SH)],
@@ -635,3 +644,232 @@ exit 0
     assert argv_log.exists()
     logged_argv = argv_log.read_text()
     assert secret_pw not in logged_argv, f"Password found in docker argv: {logged_argv}"
+
+
+def _make_mock_curl(
+    tmp_path: Path, status: int = 200, body: str = '{"ok":true}'
+) -> tuple[Path, Path]:
+    """Create a curl replacement that returns a controlled HTTP response."""
+    curl_bin = tmp_path / "mock_curl"
+    request_log = tmp_path / "curl_request.log"
+    curl_bin.write_text(
+        f'''#!/usr/bin/env bash
+set -e
+printf '%s\\n' "$*" > "{request_log}"
+output_file=""
+write_out=""
+args=("$@")
+for ((i=0; i<${{#args[@]}}; i++)); do
+  case "${{args[$i]}}" in
+    -o|--output) output_file="${{args[$((i + 1))]}}" ;;
+    -w|--write-out) write_out="${{args[$((i + 1))]}}" ;;
+  esac
+done
+if [ -n "$output_file" ]; then
+  printf '%s' {body!r} > "$output_file"
+else
+  printf '%s' {body!r}
+fi
+if [[ "$write_out" == *"http_code"* ]]; then
+  printf '%s' "{status}"
+fi
+''',
+        encoding="utf-8",
+    )
+    curl_bin.chmod(0o755)
+    return curl_bin, request_log
+
+
+def _watchdog_env(
+    tmp_path: Path,
+    mock_docker: Path,
+    mock_curl: Path,
+    state_file: Path,
+    alert_log: Path,
+    backups_dir: Path,
+) -> dict[str, str]:
+    env = os.environ.copy()
+    env.update(
+        {
+            "DOCKER": str(mock_docker),
+            "CURL": str(mock_curl),
+            "WATCHDOG_STATE_FILE": str(state_file),
+            "WATCHDOG_LOCK_FILE": str(tmp_path / "watchdog.lock"),
+            "BACKUP_DIR": str(backups_dir),
+            "WATCHDOG_ALERT_LOG": str(alert_log),
+            "WATCHDOG_MIN_DISK_MB": "1",
+            "WATCHDOG_MIN_DISK_PERCENT": "1",
+            "WATCHDOG_MIN_RAM_MB": "1",
+            "POSTGRES_PASSWORD": "test-db-password",
+        }
+    )
+    return env
+
+
+def test_watchdog_alert_uses_configured_bale_endpoint_without_telegram_transport(tmp_path):
+    """Alerts use BALE_API_BASE/bot<TOKEN>/sendMessage and never Telegram settings."""
+    bin_dir, mock_docker = _make_mock_bin(tmp_path, bot_running=False)
+    mock_curl, request_log = _make_mock_curl(tmp_path)
+    state_file = tmp_path / "watchdog_state.json"
+    alert_log = tmp_path / "alerts.log"
+    backups_dir = tmp_path / "backups"
+    _create_sample_backup(backups_dir)
+
+    env = _watchdog_env(tmp_path, mock_docker, mock_curl, state_file, alert_log, backups_dir)
+    env.update(
+        {
+            "BALE_API_BASE": "https://bale.example.invalid/custom/",
+            "BALE_ALERT_TOKEN": "BALE_ENDPOINT_TOKEN",
+            "BALE_ALERT_ADMIN_ID": "123456789",
+            "TELEGRAM_API_BASE": "https://api.telegram.org",
+            "TELEGRAM_BOT_TOKEN": "TELEGRAM_MUST_NOT_BE_USED",
+            "PATH": f"{bin_dir}:{env['PATH']}",
+        }
+    )
+
+    res = subprocess.run(
+        ["bash", str(WATCHDOG_SH)],
+        cwd=str(REPO_ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+
+    assert res.returncode == 2
+    request = request_log.read_text(encoding="utf-8")
+    assert "https://bale.example.invalid/custom/botBALE_ENDPOINT_TOKEN/sendMessage" in request
+    assert "api.telegram.org" not in request
+    assert "TELEGRAM_MUST_NOT_BE_USED" not in request
+    assert "sendMessage" in request
+    assert "chat_id=123456789" in request
+
+
+def test_watchdog_reports_bale_conflict_without_secrets(tmp_path):
+    """A Bale HTTP 409 is reported as a conflict without exposing credentials."""
+    bin_dir, mock_docker = _make_mock_bin(tmp_path, bot_running=False)
+    mock_curl, _ = _make_mock_curl(
+        tmp_path,
+        status=409,
+        body='{"ok":false,"description":"raw Bale conflict response"}',
+    )
+    state_file = tmp_path / "watchdog_state.json"
+    alert_log = tmp_path / "alerts.log"
+    backups_dir = tmp_path / "backups"
+    _create_sample_backup(backups_dir)
+
+    env = _watchdog_env(tmp_path, mock_docker, mock_curl, state_file, alert_log, backups_dir)
+    env.update(
+        {
+            "BALE_API_BASE": "https://bale.example.invalid",
+            "BALE_ALERT_TOKEN": "CONFLICT_TOKEN",
+            "BALE_ALERT_ADMIN_ID": "987654321",
+            "POSTGRES_PASSWORD": "CONFLICT_DB_PASSWORD",
+            "PATH": f"{bin_dir}:{env['PATH']}",
+        }
+    )
+    res = subprocess.run(
+        ["bash", str(WATCHDOG_SH)],
+        cwd=str(REPO_ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+
+    assert res.returncode == 2
+    combined = res.stdout + res.stderr + alert_log.read_text(encoding="utf-8")
+    assert "Bale alert conflict" in combined
+    assert "HTTP 409" in combined
+    for secret in (
+        "CONFLICT_TOKEN",
+        "CONFLICT_DB_PASSWORD",
+        "987654321",
+        "raw Bale conflict response",
+    ):
+        assert secret not in combined
+
+
+def test_watchdog_alert_redacts_bale_secrets_from_all_local_outputs(tmp_path):
+    """Token, DB password, sensitive admin ID, and raw response never reach local outputs."""
+    bin_dir, mock_docker = _make_mock_bin(tmp_path, bot_running=False)
+    mock_curl, _ = _make_mock_curl(
+        tmp_path,
+        status=500,
+        body="raw response TOKEN_REDACT_ME DB_REDACT_ME ADMIN_REDACT_ME",
+    )
+    state_file = tmp_path / "watchdog_state.json"
+    alert_log = tmp_path / "alerts.log"
+    backups_dir = tmp_path / "backups"
+    _create_sample_backup(backups_dir)
+
+    env = _watchdog_env(tmp_path, mock_docker, mock_curl, state_file, alert_log, backups_dir)
+    env.update(
+        {
+            "BALE_API_BASE": "https://bale.example.invalid",
+            "BALE_ALERT_TOKEN": "TOKEN_REDACT_ME",
+            "BALE_ALERT_ADMIN_ID": "ADMIN_REDACT_ME",
+            "POSTGRES_PASSWORD": "DB_REDACT_ME",
+            "PATH": f"{bin_dir}:{env['PATH']}",
+        }
+    )
+    res = subprocess.run(
+        ["bash", str(WATCHDOG_SH)],
+        cwd=str(REPO_ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+
+    assert res.returncode == 2
+    outputs = (
+        res.stdout
+        + res.stderr
+        + state_file.read_text(encoding="utf-8")
+        + alert_log.read_text(encoding="utf-8")
+    )
+    for secret in ("TOKEN_REDACT_ME", "DB_REDACT_ME", "ADMIN_REDACT_ME", "raw response"):
+        assert secret not in outputs
+
+
+def test_watchdog_invalid_bale_base_fails_closed(tmp_path):
+    """An invalid BALE_API_BASE never invokes curl or sends elsewhere."""
+    bin_dir, mock_docker = _make_mock_bin(tmp_path, bot_running=False)
+    mock_curl, request_log = _make_mock_curl(tmp_path)
+    state_file = tmp_path / "watchdog_state.json"
+    alert_log = tmp_path / "alerts.log"
+    backups_dir = tmp_path / "backups"
+    _create_sample_backup(backups_dir)
+    env = _watchdog_env(tmp_path, mock_docker, mock_curl, state_file, alert_log, backups_dir)
+    env.update(
+        {
+            "BALE_API_BASE": "not-a-url",
+            "BALE_ALERT_TOKEN": "TOKEN",
+            "PATH": f"{bin_dir}:{env['PATH']}",
+        }
+    )
+    res = subprocess.run(
+        ["bash", str(WATCHDOG_SH)], cwd=str(REPO_ROOT), env=env, capture_output=True, text=True
+    )
+    assert res.returncode == 2
+    assert "invalid configuration" in res.stderr
+    assert not request_log.exists()
+    assert "TOKEN" not in res.stdout + res.stderr + state_file.read_text() + alert_log.read_text()
+
+
+def test_watchdog_empty_bale_base_fails_closed(tmp_path):
+    """An empty BALE_API_BASE never invokes curl."""
+    bin_dir, mock_docker = _make_mock_bin(tmp_path, bot_running=False)
+    mock_curl, request_log = _make_mock_curl(tmp_path)
+    state_file = tmp_path / "watchdog_state.json"
+    alert_log = tmp_path / "alerts.log"
+    backups_dir = tmp_path / "backups"
+    _create_sample_backup(backups_dir)
+    env = _watchdog_env(tmp_path, mock_docker, mock_curl, state_file, alert_log, backups_dir)
+    env.update(
+        {"BALE_API_BASE": "", "BALE_ALERT_TOKEN": "TOKEN", "PATH": f"{bin_dir}:{env['PATH']}"}
+    )
+    res = subprocess.run(
+        ["bash", str(WATCHDOG_SH)], cwd=str(REPO_ROOT), env=env, capture_output=True, text=True
+    )
+    assert res.returncode == 2
+    assert not request_log.exists()
+    assert "TOKEN" not in res.stdout + res.stderr + state_file.read_text() + alert_log.read_text()
