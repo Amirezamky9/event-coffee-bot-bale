@@ -77,8 +77,9 @@ def test_bale_runner_fails_closed_for_missing_production_password(tmp_path: Path
     )
 
     assert result.returncode != 0
-    assert "POSTGRES_PASSWORD" in result.stderr
+    assert result.stderr == "ERROR: POSTGRES_PASSWORD must be set when APP_ENV=production\n"
     assert "event_dev_pw" not in result.stdout + result.stderr
+    assert "event_dev_pw" not in (REPO_ROOT / "docker-run-bale.sh").read_text(encoding="utf-8")
     assert not calls.exists()
 
 

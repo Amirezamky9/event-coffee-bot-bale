@@ -116,7 +116,7 @@ wait_for_db() {
 
 cmd_up() {
   if [ -z "${POSTGRES_PASSWORD:-}" ]; then
-    echo "ERROR: POSTGRES_PASSWORD must be set" >&2
+    echo "ERROR: POSTGRES_PASSWORD must be set when APP_ENV=$APP_ENV" >&2
     return 1
   fi
   validate_runtime_env
