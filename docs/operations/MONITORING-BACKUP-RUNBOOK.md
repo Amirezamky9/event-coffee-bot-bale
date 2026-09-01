@@ -121,7 +121,7 @@ The runner intentionally does not delete or replace a live database container or
 
 | Subsystem | Current Status | Action Required |
 |---|---|---|
-| Bot & Heartbeat | `OPERATIONAL` | Managed via `./docker-run.sh` |
+| Bot & Heartbeat | `OPERATIONAL` | Managed via `./docker-run-bale.sh` |
 | Local Backup | `BACKUP_VALIDATED_LOCAL` | Fully operational via `./backup.sh` |
 | Encryption | `ENCRYPTION_SUCCESS` / `ENCRYPTION_KEY_BLOCKED` | Provision `/opt/data/keys/backup.key` |
 | Off-Host Sync | `OFF_HOST_SYNCED` / `OFF_HOST_BACKUP_BLOCKED_CREDENTIAL` | Configure off-host storage credentials |

@@ -3,7 +3,9 @@
 **Endpoint:** `http://<host-ip>:8080/health`  
 **Protocol:** HTTP/1.1  
 **Method:** GET  
-**Authentication:** Network isolation / Firewall allowlist (binds to `127.0.0.1` inside container; exposed via reverse proxy or private VPN if probed from external host)  
+**Authentication:** Network isolation / Firewall allowlist (binds to `127.0.0.1` inside the Bale bot container; exposed via reverse proxy or private VPN if probed from external host)
+**Runtime:** Bale bot health endpoint served by `docker-run-bale.sh`; the admin destination is configured at runtime and is never copied into this contract.
+**API terminology:** The health check and alerting integration use Bale Bot API resources; no retired transport or destination is part of this contract.
 
 ---
 
@@ -11,7 +13,7 @@
 
 - **HTTP 200 (Healthy):**
   Returned when all the following conditions are met:
-  1. Internal heartbeat collector has received update or Telegram call activity within the last 180 seconds.
+  1. Internal heartbeat collector has received a recent Bale update or Bale Bot API call within the last 180 seconds.
   2. Database readiness probe (`SELECT 1`) is actively passing.
   3. No unhandled critical runtime exceptions.
 
@@ -24,7 +26,7 @@
 - **Privacy & PII Rules:**
   - Zero customer data, user IDs, usernames, phone numbers, or addresses.
   - Zero payment receipt IDs or transaction amounts.
-  - Zero Telegram bot tokens, database passwords, or DSNs.
+  - Zero Bale bot tokens, database passwords, or DSNs.
   - Zero traceback strings or internal file paths.
 
 ---
@@ -40,7 +42,7 @@ Because in-host watchdogs cannot detect full host down, kernel lockups, or upstr
 4. **Retry Interval:** 20 seconds.
 5. **Retries:** 3 consecutive failures before alerting.
 6. **Accepted Status Codes:** `200`.
-7. **Alert Destinations:** Telegram Admin (`7248312557`) or email channel.
+7. **Alert Destinations:** The configured Bale admin runtime destination or an approved email channel; admin IDs and tokens remain runtime-only.
 
 ---
 

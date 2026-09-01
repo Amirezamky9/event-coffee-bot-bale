@@ -34,6 +34,44 @@ def test_operations_docs_exist_and_no_secrets() -> None:
         assert "postgres://" not in content or "postgresql://" in content
 
 
+def test_operational_docs_use_bale_only_runtime_contract() -> None:
+    """Operational docs must not direct operators to the retired Telegram stack."""
+    docs_dir = REPO_ROOT / "docs" / "operations"
+    doc_names = (
+        "MONITORING-BACKUP-RUNBOOK.md",
+        "EXTERNAL-MONITOR-CONTRACT.md",
+        "RESEARCH-EVIDENCE.md",
+        "RESTORE-DRILL.md",
+    )
+    stale_tokens = (
+        "telegram",
+        "roujan",
+        "hermes",
+        "docker-run.sh",
+        "evcoffee-v2",
+        "event-coffee-bot-v2",
+        "7248312557",
+    )
+    reference_markers = ("upstream reference", "reference only", "historical attribution")
+    stale_lines = []
+    for name in doc_names:
+        lines = (docs_dir / name).read_text(encoding="utf-8").splitlines()
+        for line_number, line in enumerate(lines, 1):
+            lowered = line.lower()
+            if any(token in lowered for token in stale_tokens) and not any(
+                marker in lowered for marker in reference_markers
+            ):
+                stale_lines.append(f"{name}:{line_number}: {line}")
+
+    assert not stale_lines, "stale operational instructions:\\n" + "\\n".join(stale_lines)
+
+    runbook = (docs_dir / "MONITORING-BACKUP-RUNBOOK.md").read_text(encoding="utf-8")
+    assert "./docker-run-bale.sh" in runbook
+    assert "evcoffee-bale-pgdata" in runbook
+    assert "evcoffee-bale-db" in runbook
+    assert "runtime-only" in runbook
+
+
 def test_backup_manifest_schema_is_valid_json() -> None:
     """Verify BACKUP-MANIFEST-SCHEMA.json is valid JSON with expected structure."""
     schema_path = REPO_ROOT / "docs" / "operations" / "BACKUP-MANIFEST-SCHEMA.json"
