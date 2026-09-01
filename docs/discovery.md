@@ -149,7 +149,7 @@ Mapping all Telegram Bot API methods utilized in `event-coffee-bot-v2` (`app/bot
 | | Pre-Checkout Validation | *New for Bale* | **Feasible** | `pre_checkout_query` routed to `answerPreCheckoutQuery` with stock check. |
 | | Successful Payment Capture | *New for Bale* | **Feasible** | `successful_payment` payload consumption, transactional transition to `paid`. |
 | | Server-Side Inquiry Verification | *New for Bale* | **Feasible** | Background/synchronous `inquireTransaction` call to eliminate client-side forgery. |
-| **Admin Panel** | Admin Authentication & Guard | `app/handlers/manager.py:46-56` | **Feasible** | Filter checking user ID against `settings.bale_admin_ids`. Bootstrap verification required. |
+| **Admin Panel** | Admin Authentication & Guard | `app/handlers/manager.py:46-56` | **Feasible** | Filter checking user ID against `settings.bale_admin_ids`. Explicit `BALE_ADMIN_IDS` membership required. |
 | | Product Catalog CRUD | `app/handlers/manager.py:90-349` | **Feasible** | Product creation, editing (price, stock, weights, markups, reserve), active toggle, soft-delete. |
 | | 4-Column Inventory Ledger | `app/db/models.py:52-87` | **Feasible** | `stock_grams = admin_held_grams + sold_grams + order_reserved_grams + available_grams`. DB check constraints + pessimistic locking (`with_for_update`). |
 | | Customer Search & Detail View | `app/handlers/manager.py:351-419` | **Feasible** | SQL ilike query across name, phone, username, and ID. |
@@ -339,20 +339,15 @@ Bale provides a dedicated, platform-exclusive endpoint to verify transaction aut
 
 ---
 
-## 6. Admin Identity & Bootstrap Verification Protocol
+## 6. Admin Identity & Explicit Allowlist
 
 ### 6.1 The Admin ID Discrepancy Risk
 In `event-coffee-bot-v2/app/config.py:38`, admin authentication relies on `telegram_admin_ids: list[int]`.
 - **Critical Risk:** Telegram user IDs and Bale user IDs operate in completely disjoint integer spaces. A Telegram ID (e.g., `100481234`) does NOT map to the same individual on Bale.
-- **Candidate Bale Admin ID:** `12345678` (Status: `FOUND_UNVERIFIED`, extracted from Roojan live runtime metadata).
+- **Legacy candidate IDs:** Historical metadata is not an authorization source.
 
-### 6.2 Bootstrap Verification Procedure
-To prevent unauthorized administrative access upon deployment:
-1. The bot shall NOT grant admin privileges based solely on hardcoded or unverified env values.
-2. **Bootstrap Authorization Flow:**
-   - When a user matching the candidate ID `12345678` sends `/start`, the bot issues a security verification challenge or records a `BOOTSTRAP_DISCOVERED` audit log.
-   - Once verified, the ID is promoted in configuration to `BALE_ADMIN_IDS`.
-   - Any access attempt by non-allowlisted users to `/admin` returns `texts.ERROR_NOT_ADMIN` ("⛔ خطا: شما دسترسی مدیریت ندارید.").
+### 6.2 Explicit Allowlist Procedure
+The bot authorizes only IDs explicitly present in `BALE_ADMIN_IDS`. There is no `/start` bootstrap, self-enrollment, activation challenge, or promotion path; non-allowlisted users remain denied.
 
 ---
 
@@ -393,7 +388,7 @@ In strict accordance with Phase 1 directives, all ambiguities are cataloged as e
 | U3 | Bale Bot API Long-Polling Timeout Limit           | Telegram allows timeout up to 50s; Bale max       | Configure polling timeout to 30s; observe HTTP      |
 |    |                                                   | polling connection timeout may differ.            | keep-alive behavior on `getUpdates`.               |
 +----+---------------------------------------------------+----------------------------------------------------+----------------------------------------------------+
-| U4 | Candidate Admin ID `12345678` Authenticity        | Unverified placeholder in legacy metadata.        | Require authorized manual `/start` bootstrap       |
+| U4 | Candidate Admin ID legacy candidate ID handling        | Legacy candidate IDs are not authorization sources.        | Verify explicit `BALE_ADMIN_IDS` membership       |
 |    |                                                   |                                                    | handshake before granting admin panel access.      |
 +----+---------------------------------------------------+----------------------------------------------------+----------------------------------------------------+
 | U5 | Bale API File Upload Max Size via Bot API         | Telegram allows 50MB; Bale photo upload max size  | Validate receipt photo compression and test image  |
@@ -412,7 +407,7 @@ In strict accordance with Phase 1 directives, all ambiguities are cataloged as e
 | **Payment Strategy** | **Dual-Mode (Card-to-Card + Bale Native Invoice)** | 1. Card-to-card only<br>2. Native payment only | Maximum customer checkout conversion. Card-to-card provides fallback when gateway is unavailable; Native invoice provides automated instant settlement. |
 | **Inventory Accounting** | **4-Column Pessimistic Ledger with DB Constraints** | 1. Single `stock` integer column<br>2. Application-only validation | `stock_grams = admin_held + sold + order_reserved + available`. DB check constraints prevent negative inventory or over-allocation under concurrent checkouts. |
 | **Currency Representation** | **Plain Integer Rial (IRR)** | 1. Float / Decimal Toman<br>2. String currency | Prevents rounding errors and currency conversion ambiguity. Both Iranian banking gateways and Bale invoices operate natively in Rial. |
-| **Admin Allowlist** | **Hard Environment Allowlist with Bootstrap Verification** | 1. Database-managed roles<br>2. Open registration | Eliminates privilege escalation vulnerabilities. Enforces strict boundary verification for Bale ID space. |
+| **Admin Allowlist** | **Hard Environment Allowlist (explicit IDs only)** | 1. Database-managed roles<br>2. Open registration | Eliminates privilege escalation vulnerabilities. Enforces strict boundary verification for Bale ID space. |
 | **Deployment Topology** | **Isolated Docker Container + Local PostgreSQL 16** | 1. Docker Compose swarm<br>2. Shared multi-tenant database | Standalone `docker run` scripts maintain strict host isolation, reproducible environments, and zero dependency on compose plugins (`DECISIONS.md:62-68`). |
 
 ---

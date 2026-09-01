@@ -16,6 +16,7 @@ cd "$(dirname "$0")"
 DOCKER="${DOCKER:-docker}"
 NETWORK="evcoffee-bale-net"
 DB_NAME="evcoffee-bale-db"
+DB_VOLUME="evcoffee-bale-pgdata"
 BOT_NAME="evcoffee-bale-bot"
 DB_PORT="${EVCOFFEE_BALE_DB_PORT:-15440}"
 PGUSER="event"
@@ -62,6 +63,7 @@ cmd_up() {
       -e POSTGRES_PASSWORD="$PGPASSWORD" \
       -e POSTGRES_DB="$DB" \
       -p "${DB_PORT}:5432" \
+      -v "${DB_VOLUME}:/var/lib/postgresql/data" \
       --health-cmd="pg_isready -U $PGUSER -d $DB" \
       --health-interval=10s \
       --health-timeout=5s \

@@ -264,7 +264,7 @@ async def test_checkout_creates_order_without_grind_and_displays_clean(seeded, m
 
 async def test_legacy_order_with_grind_displays_human_readable(seeded, monkeypatch):
     async with seeded.session() as session:
-        user = User(platform_user_id=66, username="u66", display_name="User 66")
+        user = User(tg_id=66, username="u66", display_name="User 66")
         session.add(user)
         order = Order(
             user_id=66,

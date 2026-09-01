@@ -18,9 +18,9 @@ from app.config import Settings, get_settings
 from app.db.engine import SessionManager
 from app.handlers import customer, errors, manager
 from app.health import (
-    BaleCallMiddleware,
     HealthServer,
     HeartbeatCollector,
+    TelegramCallMiddleware,
     UpdateHeartbeatMiddleware,
 )
 from app.logging_setup import setup_logging
@@ -88,7 +88,7 @@ async def _start_bot_and_health(settings: Settings) -> None:
     collector = HeartbeatCollector()
 
     bot = build_bot(settings.bale_bot_token)
-    bot.session.middleware(BaleCallMiddleware(collector))
+    bot.session.middleware(TelegramCallMiddleware(collector))
 
     db = SessionManager(settings.database_url)
     await db.initdb()

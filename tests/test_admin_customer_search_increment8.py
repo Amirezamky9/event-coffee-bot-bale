@@ -78,7 +78,7 @@ async def _users(db):
         session.add_all(
             [
                 User(
-                    platform_user_id=123456,
+                    tg_id=123456,
                     username="ali_coffee",
                     display_name="علی رضایی",
                     first_name="علی",
@@ -86,7 +86,7 @@ async def _users(db):
                     phone="09123456789",
                 ),
                 User(
-                    platform_user_id=987654,
+                    tg_id=987654,
                     username="maryam",
                     display_name="مریم احمدی",
                     first_name="مریم",
@@ -94,7 +94,7 @@ async def _users(db):
                     phone="09125551234",
                 ),
                 User(
-                    platform_user_id=321,
+                    tg_id=321,
                     username="other",
                     display_name="Other",
                     first_name="Other",
@@ -113,7 +113,7 @@ def test_customer_list_has_real_search_callback():
 
 def test_search_keyboard_keeps_query_context_and_back():
     markup = kb.admin_customer_search_keyboard(
-        [{"platform_user_id": 123456, "display_name": "علی رضایی", "phone": "09123456789"}],
+        [{"tg_id": 123456, "display_name": "علی رضایی", "phone": "09123456789"}],
         query="علی",
         page=1,
         total_pages=2,
@@ -129,14 +129,14 @@ async def test_search_service_matches_partial_fields_and_normalized_digits(db):
     await _users(db)
     async with db.session() as session:
         rows, page, total = await accounts.search_customers_paged(session, "۱۲۳۴۵", 1)
-        assert [row["platform_user_id"] for row in rows] == [123456]
+        assert [row["tg_id"] for row in rows] == [123456]
         assert (page, total) == (1, 1)
         rows, _, _ = await accounts.search_customers_paged(session, "رضایی", 1)
-        assert [row["platform_user_id"] for row in rows] == [123456]
+        assert [row["tg_id"] for row in rows] == [123456]
         rows, _, _ = await accounts.search_customers_paged(session, "+98 912 345 6789", 1)
-        assert [row["platform_user_id"] for row in rows] == [123456]
+        assert [row["tg_id"] for row in rows] == [123456]
         rows, _, _ = await accounts.search_customers_paged(session, "coffee", 1)
-        assert [row["platform_user_id"] for row in rows] == [123456]
+        assert [row["tg_id"] for row in rows] == [123456]
 
 
 async def test_search_service_paginates_and_clamps(db):
@@ -212,7 +212,7 @@ async def test_search_cancel_restores_real_paginated_customer_list(db):
         session.add_all(
             [
                 User(
-                    platform_user_id=10_000 + i,
+                    tg_id=10_000 + i,
                     username=f"customer{i}",
                     display_name=f"Customer {i}",
                     first_name=f"Customer{i}",

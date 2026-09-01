@@ -414,8 +414,9 @@ def admin_customers_keyboard(
 ) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     for c in customers:
-        label = c["display_name"] or c["platform_user_id"]
-        kb.button(text=f"👥 {label}", callback_data=f"admin:user:{c['platform_user_id']}")
+        user_id = c.get("tg_id", c.get("platform_user_id"))
+        label = c["display_name"] or user_id
+        kb.button(text=f"👥 {label}", callback_data=f"admin:user:{user_id}")
     kb.adjust(1)
     if total_pages > 1:
         nav = InlineKeyboardBuilder()
@@ -447,11 +448,11 @@ def admin_customer_search_keyboard(
 ) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     for customer in customers:
-        label = customer.get("display_name") or f"tg:{customer['platform_user_id']}"
+        label = customer.get("display_name") or f"tg:{customer['tg_id']}"
         kb.row(
             InlineKeyboardButton(
                 text=f"👥 {label}",
-                callback_data=f"admin:user:{customer['platform_user_id']}",
+                callback_data=f"admin:user:{customer['tg_id']}",
             )
         )
     if total_pages > 1:

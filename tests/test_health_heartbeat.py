@@ -11,11 +11,11 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from app.health import (
-    DEFAULT_BALE_CALL_MAX_AGE,
     DEFAULT_DB_PROBE_MAX_AGE,
-    BaleCallMiddleware,
+    DEFAULT_TELEGRAM_CALL_MAX_AGE,
     HealthServer,
     HeartbeatCollector,
+    TelegramCallMiddleware,
     UpdateHeartbeatMiddleware,
     sanitize_error_fingerprint,
 )
@@ -93,7 +93,7 @@ def test_heartbeat_collector_freshness_rules() -> None:
     assert collector.is_healthy(now=t1) is True
 
     # 3. Beyond telegram_call_max_age since startup with NO successful Telegram call -> degraded
-    t2 = start_time + timedelta(seconds=DEFAULT_BALE_CALL_MAX_AGE + 5)
+    t2 = start_time + timedelta(seconds=DEFAULT_TELEGRAM_CALL_MAX_AGE + 5)
     collector.record_db_probe(healthy=True, timestamp=t2)
     assert collector.is_healthy(now=t2) is False
 
@@ -111,9 +111,9 @@ def test_heartbeat_collector_freshness_rules() -> None:
     collector.record_db_probe(healthy=False, timestamp=t3)
     assert collector.is_healthy(now=t3) is False
 
-    # 7. Stale Telegram call (> DEFAULT_BALE_CALL_MAX_AGE) with fresh DB probe -> degraded
+    # 7. Stale Telegram call (> DEFAULT_TELEGRAM_CALL_MAX_AGE) with fresh DB probe -> degraded
     collector.record_db_probe(healthy=True, timestamp=t3)
-    t4 = t3 + timedelta(seconds=DEFAULT_BALE_CALL_MAX_AGE + 5)
+    t4 = t3 + timedelta(seconds=DEFAULT_TELEGRAM_CALL_MAX_AGE + 5)
     collector.record_db_probe(healthy=True, timestamp=t4)
     # last_successful_telegram_call_at is at t3, which is now stale
     assert collector.is_healthy(now=t4) is False
@@ -156,7 +156,7 @@ async def test_middlewares_record_metrics_without_side_effects() -> None:
     collector = HeartbeatCollector()
 
     # Request middleware test
-    req_mw = BaleCallMiddleware(collector)
+    req_mw = TelegramCallMiddleware(collector)
     mock_make_request = AsyncMock(return_value="response_ok")
     mock_bot = MagicMock()
     mock_method = MagicMock()

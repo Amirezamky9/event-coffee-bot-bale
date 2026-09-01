@@ -1,6 +1,6 @@
-# EVENT Coffee Telegram Store (v2)
+# EVENT Coffee Bale Store (v2)
 
-A production-grade Persian Telegram store for the **EVENT** coffee shop:
+A production-grade Persian Bale store for the **EVENT** coffee shop:
 catalog browsing, cart, multi-step checkout, and manual card-to-card payment
 with admin approval.
 
@@ -12,7 +12,7 @@ with admin approval.
 ## Quick start
 
 ```bash
-cp .env.example .env        # fill in TELEGRAM_BOT_TOKEN, TELEGRAM_ADMIN_IDS, CARD_*
+cp .env.example .env        # fill in BALE_BOT_TOKEN, BALE_ADMIN_IDS, CARD_*
 uv sync                     # install deps
 uv run pytest tests/        # 124 tests
 uv run ruff check app/ tests/
@@ -55,7 +55,7 @@ approves/rejects (two-stage, reason for reject) → customer notified.
 
 ## Admin flow
 
-Admins (allowlist from `TELEGRAM_ADMIN_IDS`) reach the panel via `/admin`.
+The Bale admin allowlist (`BALE_ADMIN_IDS`) reaches the panel via `/admin`.
 Products CRUD (add, edit fields, activate/deactivate, soft-delete), customers
 list with order counts, order list/detail, order status transitions, and
 payment approve/reject. Every irreversible change appends to `order_events`.

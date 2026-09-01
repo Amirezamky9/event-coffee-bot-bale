@@ -41,8 +41,8 @@ This section synthesizes the architectural trade-offs, fundamental tensions, and
 | 4. Inventory Accounting  | 4-Component Pessimistic       | A) Single integer stock   | Mathematical zero-overselling guarantee |
 |    & Ledger Engine       | Ledger (Row Locks + Checks)   | B) App-level soft checks  | under concurrent checkouts & rejections.|
 |--------------------------+-------------------------------+---------------------------+-----------------------------------------|
-| 5. Admin Authentication  | Static Env Allowlist with     | A) Blind Trust in TG IDs  | Eliminates cross-platform ID hijacking; |
-|    & Identity Space      | /start Bootstrap Handshake    | B) DB-managed roles       | protects administrative control plane.  |
+| 5. Admin Authentication  | Static Env Allowlist         | A) Blind Trust in TG IDs  | Eliminates cross-platform ID hijacking; |
+|    & Identity Space      | (explicit IDs only)          | B) DB-managed roles       | protects administrative control plane.  |
 |--------------------------+-------------------------------+---------------------------+-----------------------------------------|
 | 6. Mini App Role         | Architecture Reference &      | A) Immediate Vue/React UI | Respects Phase 1 boundary; preserves    |
 |                          | Contract Seam (No Impl)       | B) Total Scope Omission   | clean extension points for Phase 3.     |
@@ -62,9 +62,9 @@ This section synthesizes the architectural trade-offs, fundamental tensions, and
   2. *Card-to-Card Transfer:* Manual photo receipt upload with max 2 attempts, fan-out admin notification, and 2-stage approval/rejection.
 
 ### Inquiry 3: How do we solve the Admin ID namespace discrepancy?
-- **Evidence:** `event-coffee-bot-v2/app/config.py:36-38` parses `telegram_admin_ids`. In Bale, user IDs belong to a completely independent integer namespace (`docs-bale-api.md:195-201`). Candidate ID `12345678` is cataloged as `FOUND_UNVERIFIED` from legacy runtime metadata.
-- **Evaluation:** If a Telegram ID is reused directly on Bale, either no admin can log in, or worse, an arbitrary Bale user who happens to own that numeric ID gains unauthorized full administrative access (product CRUD, customer PII access, financial order manipulation).
-- **Decision:** Discard all Telegram admin IDs. Define `BALE_ADMIN_IDS` in configuration. Require a **Bootstrap Verification Handshake** on first startup: when candidate ID `12345678` interacts with `/start`, the system performs an audit handshake before activating full administrative capabilities.
+- **Evidence:** `event-coffee-bot-v2/app/config.py:36-38` parses `telegram_admin_ids`. Bale user IDs belong to a separate namespace (`docs-bale-api.md:195-201`).
+- **Evaluation:** Reusing a Telegram ID on Bale could grant an unrelated Bale user unauthorized access to product CRUD, customer PII, and order administration.
+- **Decision:** Discard all Telegram admin IDs. Define `BALE_ADMIN_IDS` as the sole explicit Bale allowlist. No bootstrap, self-enrollment, or first-user promotion is permitted; missing or unlisted IDs remain denied.
 
 ---
 
@@ -382,64 +382,17 @@ The Bale sibling adapts the proven, robust architecture of `event-coffee-bot-v2`
 
 ---
 
-# Section V: Admin Identity Bootstrap Verification & Access Control
+# Section V: Admin Identity & Access Control
 
-## 1. The Cross-Platform Identity Vulnerability
+## 1. The Cross-Platform Identity Boundary
 In `event-coffee-bot-v2/app/config.py:36-67`, administrative authorization relies on checking `message.from_user.id in settings.admin_ids`.
 - **Platform Invariant:** Bale user IDs and Telegram user IDs exist in separate, non-overlapping numeric domains (`docs-bale-api.md:195-201`).
 - **Risk:** Directly transferring a Telegram ID (e.g. `100481234`) to Bale is dangerous: an unrelated Bale user with that ID would inherit full administrative privileges.
-- **Candidate ID:** `12345678` is cataloged as `FOUND_UNVERIFIED` from legacy container metadata.
+- **Admin ID:** Only explicitly configured IDs in `BALE_ADMIN_IDS` are authorized; the isolated test environment authorizes `66881162`.
 
-## 2. The Bootstrap Handshake Protocol
+## 2. Explicit Admin Allowlist
 
-```
-+---------------------------------------------------------------------------------------------------+
-|                               ADMIN BOOTSTRAP HANDSHAKE PROTOCOL                                  |
-+---------------------------------------------------------------------------------------------------+
-
- User (Bale Client)                                                             Bale Coffee Bot
-        │                                                                              │
-        │─── 1. Sends `/start` or `/admin` ───────────────────────────────────────────►│
-        │                                                                              │
-        │                                                                   [Identity Check]
-        │                                                                   Is user.id in BALE_ADMIN_IDS?
-        │                                                                              │
-        │                                                                   ┌──────────┴──────────┐
-        │                                                                   ▼                     ▼
-        │                                                                 [NO]                  [YES]
-        │                                                                   │                     │
-        │◄── 2. Error: `texts.ERROR_NOT_ADMIN` ─────────────────────────────┤                     │
-        │    ("⛔ خطا: شما دسترسی مدیریت ندارید.")                          │                     │
-        │                                                                                         │
-        │                                                                              [Bootstrap Check]
-        │                                                                              Is status UNVERIFIED?
-        │                                                                                         │
-        │                                                                              ┌──────────┴──────────┐
-        │                                                                              ▼                     ▼
-        │                                                                            [YES]                  [NO]
-        │                                                                              │              (Already Active)
-        │◄── 3. Prompts Bootstrap Security Challenge ──────────────────────────────────┤                     │
-        │    ("🔐 احراز هویت اولیه مدیر بله: لطفاً توکن فعال‌سازی را وارد کنید")       │                     │
-        │                                                                              │                     │
-        │─── 4. Submits Activation Secret via Private Message ────────────────────────►│                     │
-        │                                                                              │                     │
-        │                                                                   [Constant-Time Compare]          │
-        │                                                                   HMAC(secret, env_salt)           │
-        │                                                                              │                     │
-        │                                                                   ┌──────────┴──────────┐          │
-        │                                                                   ▼                     ▼          │
-        │                                                                [Valid]              [Invalid]      │
-        │                                                                   │                     │          │
-        │                                                                   │       Log Security Alert       │
-        │                                                                   │       Block Admin Session      │
-        │                                                                   │                     │          │
-        │                                                     [Persist Bootstrap State]   │                  │
-        │                                                     Write `admin_audit_events`  │                  │
-        │                                                     Mark Admin ID VERIFIED      │                  │
-        │                                                                   │             │                  │
-        │◄── 5. Welcome to Admin Panel + Main Control Keyboard ─────────────┴─────────────┼──────────────────┘
-        │    (Product CRUD, Orders, Ledger, Customer PII)                                 │
-```
+Every admin entry point checks membership in `BALE_ADMIN_IDS`. There is no bootstrap, self-enrollment, activation challenge, or promotion path. Missing and unlisted IDs remain denied, while configured admins open the panel directly.
 
 ## 3. Multi-Admin Receipt Synchronization Engine
 When a customer submits a manual payment receipt:
@@ -712,8 +665,8 @@ $$\text{physical\_on\_hand\_grams} = \text{stock\_grams} - \text{sold\_grams}$$
 |    or Flood Attack            | file to exhaust disk/bandwidth.  | - Max 2 receipt submissions per order.        |
 |                               |                                  | - File downloads streamed to isolated temp.   |
 |-------------------------------+----------------------------------+-----------------------------------------------|
-| 6. Unverified Admin ID Hijack | Malicious Bale user tries        | - Hardcoded bootstrap verification secret.    |
-|                               | `/admin` with forged ID.         | - Constant-time token verification.           |
+| 6. Unlisted Admin ID Access | Malicious Bale user tries        | - Explicit environment allowlist.    |
+|                               | `/admin` with forged ID.         | - Membership check before admin handlers.           |
 |                               |                                  | - Security alert logged on failed attempts.   |
 +-------------------------------------------------------------------------------------------------------------------+
 ```
@@ -770,7 +723,7 @@ $$\text{physical\_on\_hand\_grams} = \text{stock\_grams} - \text{sold\_grams}$$
 | U3 | Bale Long-Polling Max Server Timeout              | Telegram allows up to 50s; Bale max polling       | Configure polling timeout to 30s; observe HTTP      |
 |    |                                                   | keep-alive connection behavior.                   | keep-alive behavior on `getUpdates`.               |
 +----+---------------------------------------------------+----------------------------------------------------+----------------------------------------------------+
-| U4 | Candidate Admin ID `12345678` Authenticity        | Candidate ID is unverified in legacy metadata.    | Enforce bootstrap `/start` activation challenge    |
+| U4 | Candidate Admin ID legacy candidate ID handling        | Legacy candidate IDs are not authorization sources.    | Verify explicit `BALE_ADMIN_IDS` membership    |
 |    |                                                   |                                                    | before granting admin privileges.                  |
 +----+---------------------------------------------------+----------------------------------------------------+----------------------------------------------------+
 | U5 | Bale API Media Upload File Size Ceiling           | Telegram supports 50MB; Bale receipt photo max    | Validate receipt photo compression and test image  |
@@ -789,7 +742,7 @@ $$\text{physical\_on\_hand\_grams} = \text{stock\_grams} - \text{sold\_grams}$$
 - [x] **Telegram Reference Evidence:** Module-by-module mapping matrix cites exact file paths, line numbers, and architectural patterns from `event-coffee-bot-v2` (`b6159d2d9216d821c0cfd2c34ae5b469ca99607d`).
 - [x] **Integration Choice & Fallback:** aiogram 3.x with custom `TelegramAPIServer` base URL selected; direct HTTP client fallback boundary strictly defined for `inquireTransaction`.
 - [x] **Dual Payment Safety:** All 6 safety requirements specified (exact binding, transactional inventory, idempotency/replay, pessimistic locking, timeout reconciliation, sandbox isolation).
-- [x] **Admin Identity Verification:** Cross-platform ID discrepancy resolved via the bootstrap handshake protocol without trusting Telegram IDs.
+- [x] **Admin Identity Verification:** Cross-platform ID discrepancy is resolved through the explicit Bale allowlist without trusting Telegram IDs.
 - [x] **Mini App Boundary:** Clearly defined as architectural constraint and future reference, zero implementation in this phase.
 - [x] **Operations & Hardening:** Isolated Docker topology, non-root user, internal health watchdog, AES-256 GFS backup, and CI quality gates specified.
 - [x] **gstack Synthesis:** Natural language workflow synthesizes office-hours, spec, plan-eng-review, autoplan, and self-review.

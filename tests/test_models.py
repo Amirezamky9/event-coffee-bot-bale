@@ -23,7 +23,7 @@ from app.db.models import (
 @pytest.mark.asyncio
 async def test_user_model(db_session: AsyncSession) -> None:
     user = User(
-        platform_user_id=12345678,
+        tg_id=12345678,
         username="coffeelover",
         first_name="Ali",
         last_name="Reza",
@@ -38,6 +38,14 @@ async def test_user_model(db_session: AsyncSession) -> None:
     assert saved is not None
     assert saved.username == "coffeelover"
     assert saved.first_name == "Ali"
+
+
+@pytest.mark.asyncio
+async def test_user_accepts_platform_user_id_compatibility_alias() -> None:
+    user = User(platform_user_id=42, display_name="Compatibility")
+
+    assert user.tg_id == 42
+    assert user.platform_user_id == 42
 
 
 @pytest.mark.asyncio
@@ -202,7 +210,7 @@ async def test_order_event_receipt_and_audit(db_session: AsyncSession) -> None:
 async def test_orm_relationships(db_session: AsyncSession) -> None:
     """Verify typed SQLAlchemy relationship navigations across the model graph."""
     user = User(
-        platform_user_id=98765432,
+        tg_id=98765432,
         username="rel_tester",
     )
     product = Product(
@@ -214,14 +222,14 @@ async def test_orm_relationships(db_session: AsyncSession) -> None:
     await db_session.commit()
 
     cart_item = CartItem(
-        user_id=user.platform_user_id,
+        user_id=user.tg_id,
         product_id=product.id,
         weight="500g",
         weight_grams=500,
         qty=1,
     )
     order = Order(
-        user_id=user.platform_user_id,
+        user_id=user.tg_id,
         status="new",
         total=1_250_000,
         allocated_grams=500,
@@ -268,7 +276,7 @@ async def test_orm_relationships(db_session: AsyncSession) -> None:
     user_res = await db_session.execute(
         select(User)
         .options(selectinload(User.orders), selectinload(User.cart_items))
-        .where(User.platform_user_id == user.platform_user_id)
+        .where(User.tg_id == user.tg_id)
     )
     queried_user = user_res.scalar_one()
     assert len(queried_user.orders) == 1
@@ -282,7 +290,7 @@ async def test_orm_relationships(db_session: AsyncSession) -> None:
     )
     queried_product = prod_res.scalar_one()
     assert len(queried_product.cart_items) == 1
-    assert queried_product.cart_items[0].user_id == user.platform_user_id
+    assert queried_product.cart_items[0].user_id == user.tg_id
 
     # CartItem -> user, product
     cart_res = await db_session.execute(
@@ -291,7 +299,7 @@ async def test_orm_relationships(db_session: AsyncSession) -> None:
         .where(CartItem.id == cart_item.id)
     )
     queried_cart = cart_res.scalar_one()
-    assert queried_cart.user.platform_user_id == user.platform_user_id
+    assert queried_cart.user.tg_id == user.tg_id
     assert queried_cart.product.id == product.id
 
     # Order -> user, items, events, receipts, admin_deliveries, payment_transactions
@@ -308,7 +316,7 @@ async def test_orm_relationships(db_session: AsyncSession) -> None:
         .where(Order.id == order.id)
     )
     queried_order = order_res.scalar_one()
-    assert queried_order.user.platform_user_id == user.platform_user_id
+    assert queried_order.user.tg_id == user.tg_id
     assert len(queried_order.items) == 1
     assert queried_order.items[0].name == "Kenya AA"
     assert queried_order.items[0].order.id == order.id

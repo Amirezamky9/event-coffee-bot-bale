@@ -53,7 +53,7 @@ def _customer_search_body(rows: Sequence[dict[str, Any]], query: str) -> str:
     title = texts.ADMIN_CUSTOMER_SEARCH_RESULT_TITLE.format(query=escape(query))
     lines = "\n".join(
         texts.ADMIN_CUSTOMER_SEARCH_RESULT_LINE.format(
-            display_name=escape(row.get("display_name") or f"tg:{row['platform_user_id']}"),
+            display_name=escape(row.get("display_name") or f"tg:{row['tg_id']}"),
             phone=escape(row.get("phone") or "—"),
             order_count=row["order_count"],
         )
@@ -76,7 +76,7 @@ def _admin_customers_body(rows: Sequence[dict[str, Any]]) -> str:
         return texts.CUSTOMERS_EMPTY
     return "👥 مشتریان\n\n" + "\n".join(
         texts.CUSTOMER_LINE.format(
-            display_name=escape(c.get("display_name") or f"tg:{c['platform_user_id']}"),
+            display_name=escape(c.get("display_name") or f"tg:{c['tg_id']}"),
             phone=escape(c.get("phone") or "—"),
             order_count=c["order_count"],
         )
@@ -705,7 +705,7 @@ async def admin_customer_detail(call: CallbackQuery, db: SessionManager) -> None
             return
     body = (
         f"👤 مشتری\n"
-        f"ID: {user.platform_user_id}\n"
+        f"ID: {user.tg_id}\n"
         f"نام: {escape(user.display_name or '—')}\n"
         f"@username: {escape(user.username or '—')}\n"
         f"موبایل: {escape(user.phone or '—')}\n"
@@ -768,7 +768,7 @@ async def _show_admin_customer_orders(
         orders, page, total_pages = await purchase.list_orders_paged(
             session, page=page, user_id=tg_id
         )
-    user_label = user.display_name or f"tg:{user.platform_user_id}"
+    user_label = user.display_name or f"tg:{user.tg_id}"
     if not orders:
         body = f"📦 سفارش‌های مشتری {escape(user_label)}\n\n{texts.ORDERS_EMPTY}"
         markup = kb.admin_customer_orders_keyboard(tg_id, [], page=1, total_pages=1)
@@ -846,7 +846,7 @@ async def _show_admin_customers(call: CallbackQuery, db: SessionManager, page: i
         return
     body = "👥 مشتریان\n\n" + "\n".join(
         texts.CUSTOMER_LINE.format(
-            display_name=escape(c.get("display_name") or f"tg:{c['platform_user_id']}"),
+            display_name=escape(c.get("display_name") or f"tg:{c['tg_id']}"),
             phone=escape(c.get("phone") or "—"),
             order_count=c["order_count"],
         )

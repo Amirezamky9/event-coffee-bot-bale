@@ -93,7 +93,7 @@ All interactions are routed through aiogram 3.x routers with strict type filters
 | Payment: Native  | `successful_payment`          | Message Update          | `charge_id, payload, total`    | Verify payload, invoke `inquireTrans`,  |
 |                  |                               |                         |                                | transition `new` -> `paid`, sync ledger. |
 | Admin Ingress    | `/admin` (private chat)       | Message (Command)       | `from_user.id in BALE_ADMINS`   | Check verified admin; render admin menu. |
-| Admin Auth       | FSM: `AdminBootstrap`         | Message (Text)          | `token: str` (Secret)           | Constant-time token match; verify admin. |
+| Admin Auth       | `BALE_ADMIN_IDS` allowlist   | Message/Callback         | `from_user.id: int`              | Explicit membership check; verify admin. |
 | Admin CRUD       | `admin:prod:list`             | CallbackQuery           | `callback_data`                | Paginated list of products.              |
 | Admin CRUD       | `admin:prod:add`              | CallbackQuery           | `callback_data`                | Start `ProductAdd` wizard FSM.           |
 | Admin CRUD       | `admin:prod:edit:<id>:<field>`| CallbackQuery           | `pid: int, field: str`          | Set `ProductEdit` FSM state.             |
@@ -338,8 +338,8 @@ This test strategy defines formal acceptance test cases and criteria. In accorda
 |              | (Decision Committal)  | and Admin 2 (msg 20).                | confirms commit.             | Admin 2 msg edited to badge;   |
 |              |                       |                                      |                              | Admin 2 buttons deactivated.   |
 |--------------+-----------------------+--------------------------------------+------------------------------+--------------------------------|
-| TC-BOOT-01   | Admin Bootstrap       | Candidate ID `12345678` status is    | User `12345678` sends        | Access blocked until challenge |
-|              | (Unverified ID Guard) | `FOUND_UNVERIFIED`.                  | `/admin`.                    | secret handshake completes.    |
+| TC-AUTH-01   | Admin Allowlist       | Only explicitly configured Bale IDs | Unlisted user sends          | Access blocked; no enrollment  |
+|              | (Unlisted ID Guard)   | can administer the store.           | `/admin` or `/start`.        | or promotion path exists.     |
 |--------------+-----------------------+--------------------------------------+------------------------------+--------------------------------|
 | TC-INQ-01    | Inquire Reconciliation| Native payment webhook delayed or    | Reconciler executes          | Status transitions to `paid`;  |
 |              | (Unknown Response)    | dropped by network.                  | `inquireTransaction(CHG_123)`| ledger converts reserved->sold.|
@@ -357,7 +357,7 @@ Every state-changing or security-critical action must insert an immutable row in
 3. `receipt_approved` / `receipt_rejected`: Order ID, admin ID, decision note.
 4. `pre_checkout_ok` / `pre_checkout_rejected`: Order ID, query ID, failure reason if any.
 5. `paid`: Order ID, payment rail (`c2c` vs `bale_native`), provider charge ID, trace number.
-6. `admin_bootstrap_verified`: Admin ID, IP/peer address, timestamp.
+6. `admin_access_verified`: Admin ID, IP/peer address, timestamp.
 
 ### 7.2 Internal Health Watchdog Engine
 An internal HTTP health server operates on `127.0.0.1:8081/health`:
@@ -393,7 +393,7 @@ In accordance with Phase 1 directives, all items lacking definitive documentary 
 | U3 | Bale Bot API Long-Polling Max Server Timeout      | Telegram supports 50s; Bale maximum keep-alive    | Test polling timeout with 30s ceiling; observe     |
 |    |                                                   | polling duration is undocumented.                 | connection reset behavior.                         |
 |----+---------------------------------------------------+----------------------------------------------------+----------------------------------------------------|
-| U4 | Candidate Admin ID `12345678` Authenticity        | Candidate ID is unverified in legacy metadata.    | Enforce bootstrap `/start` activation challenge    |
+| U4 | Candidate Admin ID legacy candidate ID handling        | Legacy candidate IDs are not authorization sources.    | Verify explicit `BALE_ADMIN_IDS` membership    |
 |    |                                                   |                                                    | before granting admin privileges.                  |
 |----+---------------------------------------------------+----------------------------------------------------+----------------------------------------------------|
 | U5 | Bale API File Upload Max Size via Bot API         | Telegram allows 50MB; Bale photo upload max size  | Validate receipt photo compression and test image  |

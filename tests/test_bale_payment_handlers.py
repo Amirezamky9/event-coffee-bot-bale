@@ -131,6 +131,44 @@ async def test_native_choice_sends_invoice_and_stores_payload(seeded, monkeypatc
 
 
 @pytest.mark.asyncio
+async def test_c2c_choice_resets_prior_native_binding(seeded, monkeypatch) -> None:
+    order = await _order(seeded)
+    bot = _Bot()
+    state = _State()
+    monkeypatch.setattr(
+        customer,
+        "get_settings",
+        lambda: SimpleNamespace(
+            bale_provider_token="TEST:provider",
+            card_number="",
+            card_holder="",
+            admin_contact_label="",
+        ),
+    )
+    async with seeded.session() as session:
+        current = await session.get(Order, order.id)
+        assert current is not None
+        current.payment_method = "bale_pay"
+        current.bale_invoice_payload = "ord:1:42:fixednonce"
+        await session.commit()
+    rendered: list[tuple[str, object]] = []
+
+    async def capture(call, text, markup=None, **kwargs):  # noqa: ARG001
+        rendered.append((text, markup))
+
+    monkeypatch.setattr(customer, "edit_text", capture)
+    await customer.payment_c2c(_Call(order.user_id, bot, f"payment:c2c:{order.id}"), state, seeded)
+
+    assert rendered
+    assert (await state.get_data())["payment_method"] == "c2c"
+    async with seeded.session() as session:
+        stored = await session.get(Order, order.id)
+        assert stored is not None
+        assert stored.payment_method == "c2c"
+        assert stored.bale_invoice_payload is None
+
+
+@pytest.mark.asyncio
 async def test_native_choice_fails_closed_without_provider_or_gateway(seeded, monkeypatch) -> None:
     order = await _order(seeded)
     bot = _Bot()

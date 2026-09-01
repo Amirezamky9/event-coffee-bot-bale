@@ -38,8 +38,25 @@ class User(Base):
         Index("idx_users_username", "username"),
     )
 
-    platform_user_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    tg_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     username: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+    def __init__(self, **kwargs: Any) -> None:
+        # Keep the old public model name working while the database column stays tg_id.
+        if "platform_user_id" in kwargs:
+            if "tg_id" in kwargs:
+                raise TypeError("pass only one of tg_id or platform_user_id")
+            kwargs["tg_id"] = kwargs.pop("platform_user_id")
+        super().__init__(**kwargs)
+
+    @property
+    def platform_user_id(self) -> int:
+        return self.tg_id
+
+    @platform_user_id.setter
+    def platform_user_id(self, value: int) -> None:
+        self.tg_id = value
+
     display_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
     first_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
     last_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -54,13 +71,13 @@ class User(Base):
         "CartItem",
         back_populates="user",
         cascade="all, delete-orphan",
-        primaryjoin="User.platform_user_id == foreign(CartItem.user_id)",
+        primaryjoin="User.tg_id == foreign(CartItem.user_id)",
     )
     orders: Mapped[list[Order]] = relationship(
         "Order",
         back_populates="user",
         cascade="all, delete-orphan",
-        primaryjoin="User.platform_user_id == foreign(Order.user_id)",
+        primaryjoin="User.tg_id == foreign(Order.user_id)",
     )
 
 
@@ -166,7 +183,7 @@ class CartItem(Base):
     user: Mapped[User] = relationship(
         "User",
         back_populates="cart_items",
-        primaryjoin="foreign(CartItem.user_id) == User.platform_user_id",
+        primaryjoin="foreign(CartItem.user_id) == User.tg_id",
     )
     product: Mapped[Product] = relationship(
         "Product",
@@ -203,7 +220,7 @@ class Order(Base):
     user: Mapped[User] = relationship(
         "User",
         back_populates="orders",
-        primaryjoin="foreign(Order.user_id) == User.platform_user_id",
+        primaryjoin="foreign(Order.user_id) == User.tg_id",
     )
     payment_transactions: Mapped[list[BalePaymentTransaction]] = relationship(
         "BalePaymentTransaction",

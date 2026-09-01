@@ -597,6 +597,11 @@ async def payment_c2c(call: CallbackQuery, state: FSMContext, db: SessionManager
         return
     async with db.session() as session:
         order = await session.get(Order, order_id)
+        if order is not None and order.user_id == call.from_user.id and order.status == "new":
+            # Switching back to C2C invalidates any previously issued native invoice.
+            order.payment_method = "c2c"
+            order.bale_invoice_payload = None
+            await session.commit()
     if order is None or order.user_id != call.from_user.id or order.status != "new":
         await call.answer(texts.ERROR_GENERIC, show_alert=True)
         return

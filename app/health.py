@@ -20,7 +20,7 @@ logger = get_logger("app.health")
 
 # Default freshness thresholds in seconds
 DEFAULT_DB_PROBE_MAX_AGE: float = 60.0
-DEFAULT_BALE_CALL_MAX_AGE: float = 120.0
+DEFAULT_TELEGRAM_CALL_MAX_AGE: float = 120.0
 DEFAULT_UPDATE_MAX_AGE: float | None = None  # None: idle bot without updates remains healthy
 
 
@@ -42,7 +42,7 @@ class HeartbeatCollector:
         self,
         started_at: datetime | None = None,
         db_probe_max_age: float = DEFAULT_DB_PROBE_MAX_AGE,
-        telegram_call_max_age: float = DEFAULT_BALE_CALL_MAX_AGE,
+        telegram_call_max_age: float = DEFAULT_TELEGRAM_CALL_MAX_AGE,
     ) -> None:
         self.started_at: datetime = started_at or _utc_now()
         self.last_successful_telegram_call_at: datetime | None = None
@@ -120,7 +120,7 @@ class HeartbeatCollector:
         }
 
 
-class BaleCallMiddleware(BaseRequestMiddleware):
+class TelegramCallMiddleware(BaseRequestMiddleware):
     """Aiogram request middleware tracking successful Telegram API calls."""
 
     def __init__(self, collector: HeartbeatCollector) -> None:

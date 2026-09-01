@@ -14,7 +14,7 @@ from app.handlers.customer import _cart_line, _show_review
 
 async def test_customer_line_renders_with_service_shape(seeded):
     """accounts.list_customers emits display_name/phone/order_count."""
-    row = {"platform_user_id": 1, "display_name": "علی", "phone": "0912", "order_count": 3}
+    row = {"tg_id": 1, "display_name": "علی", "phone": "0912", "order_count": 3}
     rendered = texts.CUSTOMER_LINE.format(**row)
     assert "علی" in rendered and "0912" in rendered and "3" in rendered
 
