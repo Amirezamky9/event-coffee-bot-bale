@@ -215,7 +215,7 @@ async def test_health_server_http_endpoints() -> None:
 @pytest.mark.asyncio
 async def test_error_handler_records_fingerprint_in_collector() -> None:
     """Test handle_error records the exception class fingerprint into the injected collector."""
-    collector = HeartbeatCollector()
+    collector = HeartbeatCollector(started_at=datetime(2026, 9, 1, 10, 0, 0, tzinfo=UTC))
     mock_update = MagicMock()
     mock_update.update_id = 1234
     mock_update.message = None

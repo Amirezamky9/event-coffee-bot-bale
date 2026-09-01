@@ -36,6 +36,28 @@ network_exists() { docker network inspect "$NETWORK" >/dev/null 2>&1; }
 container_exists() { docker container inspect "$1" >/dev/null 2>&1; }
 container_running() { docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null | grep -q true; }
 
+preserve_existing_db_storage() {
+  local mount
+  mount="$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Type}}|{{.Name}}|{{.Source}}{{end}}{{end}}' "$1" 2>/dev/null || true)"
+  if [ -z "$mount" ]; then
+    echo "ERROR: cannot verify $1 database storage; refusing to replace it" >&2
+    return 1
+  fi
+  case "$mount" in
+    volume\|\|*)
+      echo "WARNING: $1 uses an anonymous data volume; automatic anonymous-to-named migration is refused, preserving $1 and its data volume"
+      ;;
+    volume\|"$DB_VOLUME"\|*)
+      ;;
+    volume\|*)
+      echo "WARNING: $1 uses storage that is not named $DB_VOLUME (possibly anonymous); automatic anonymous-to-named migration is refused, preserving $1 and its data volume"
+      ;;
+    *)
+      echo "WARNING: $1 uses existing storage ($mount); preserving it and refusing database replacement"
+      ;;
+  esac
+}
+
 ensure_network() {
   if ! network_exists; then
     echo "creating network $NETWORK"
@@ -49,11 +71,14 @@ cmd_up() {
   ensure_network
 
   # --- Postgres ---
-  if container_running "$DB_NAME"; then
-    echo "$DB_NAME already running"
-  elif container_exists "$DB_NAME"; then
-    echo "starting existing $DB_NAME"
-    docker start "$DB_NAME"
+  if container_exists "$DB_NAME"; then
+    preserve_existing_db_storage "$DB_NAME"
+    if container_running "$DB_NAME"; then
+      echo "$DB_NAME already running"
+    else
+      echo "starting existing $DB_NAME"
+      docker start "$DB_NAME"
+    fi
   else
     echo "creating $DB_NAME on port $DB_PORT"
     docker run -d \
@@ -141,8 +166,7 @@ cmd_down() {
   echo "stopping and removing Bale containers..."
   docker stop "$BOT_NAME" 2>/dev/null || true
   docker rm "$BOT_NAME" 2>/dev/null || true
-  docker stop "$DB_NAME" 2>/dev/null || true
-  docker rm "$DB_NAME" 2>/dev/null || true
+  echo "preserving $DB_NAME and its data volume"
   if network_exists; then
     docker network rm "$NETWORK" 2>/dev/null || true
   fi

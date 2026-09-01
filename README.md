@@ -14,16 +14,22 @@ with admin approval.
 ```bash
 cp .env.example .env        # fill in BALE_BOT_TOKEN, BALE_ADMIN_IDS, CARD_*
 uv sync                     # install deps
-uv run pytest tests/        # 124 tests
+uv run pytest tests/        # 445 tests
 uv run ruff check app/ tests/
 uv run mypy app/
-DOCKER=/tmp/dockerex/docker ./docker-run.sh up   # postgres + bot stack
-./docker-run.sh down        # stop (data volume kept)
+DOCKER=/tmp/dockerex/docker ./docker-run-bale.sh up   # postgres + bot stack
+DOCKER=/tmp/dockerex/docker ./docker-run-bale.sh down # stop bot (database kept)
 ```
 
-`docker-run.sh` creates a project network, a Postgres 16 container on
+`docker-run-bale.sh` creates a project network, a Postgres 16 container on
 `localhost:15439` (non-root user `event`), waits for `pg_isready`, builds the
 bot image (non-root runtime), and starts the bot with long polling.
+
+## Database volume compatibility
+
+The existing `evcoffee-bale-db` may use an anonymous database volume. Automatic
+anonymous-to-named migration is refused to preserve data. Before any database replacement, an operator must take a verified backup and
+follow the recovery procedure; bot-only redeploy is safe.
 
 ## Operations, Monitoring & Backups
 
@@ -71,7 +77,7 @@ payment approve/reject. Every irreversible change appends to `order_events`.
 | `app/validation.py` | Pure Persian-input validators |
 | `app/texts.py` | Centralized Persian strings |
 | `app/db/` | SQLAlchemy 2 async engine + models |
-| `tests/` | pytest suite (124 tests) |
+| `tests/` | pytest suite (445 tests) |
 | `ARCHITECTURE.md` | Architecture notes |
 | `DECISIONS.md` | Engineering decisions |
 | `TEST_REPORT.md` | Test coverage report |
@@ -80,6 +86,6 @@ payment approve/reject. Every irreversible change appends to `order_events`.
 ## Deploy contract
 
 - Docker image runs **non-root** (`useradd` uid 10001).
-- `docker-run.sh` uses `docker run` + a project network — no compose plugin,
-  no `--privileged`, no host-network, no docker-socket mount.
+- `docker-run-bale.sh` uses `docker run` + a project network — no compose
+  plugin, no `--privileged`, no host-network, no docker-socket mount.
 - `.env` is gitignored and never committed; token/card values are never logged.
