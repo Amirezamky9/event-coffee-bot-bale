@@ -1,0 +1,38 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.14, pytest-9.1.1, pluggy-1.6.0 -- /opt/data/projects/event-coffee-bot-bale/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /opt/data/projects/event-coffee-bot-bale
+configfile: pyproject.toml
+testpaths: tests
+plugins: asyncio-1.4.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 26 items
+
+tests/test_bot.py::test_build_bot_configuration PASSED                   [  3%]
+tests/test_bot.py::test_build_dispatcher PASSED                          [  7%]
+tests/test_config.py::test_parse_id_list PASSED                          [ 11%]
+tests/test_config.py::test_settings_defaults PASSED                      [ 15%]
+tests/test_config.py::test_bale_token_validation PASSED                  [ 19%]
+tests/test_config.py::test_admin_ids_and_helpers PASSED                  [ 23%]
+tests/test_config.py::test_admin_contact_fallback PASSED                 [ 26%]
+tests/test_config.py::test_get_settings_cached PASSED                    [ 30%]
+tests/test_config.py::test_env_example_has_safe_card_placeholder PASSED  [ 34%]
+tests/test_engine.py::test_build_engine_sqlite_memory PASSED             [ 38%]
+tests/test_engine.py::test_build_engine_postgres PASSED                  [ 42%]
+tests/test_engine.py::test_session_manager_initdb_and_session PASSED     [ 46%]
+tests/test_health.py::test_heartbeat_collector_health_logic PASSED       [ 50%]
+tests/test_health.py::test_heartbeat_data_sanitization PASSED            [ 53%]
+tests/test_health.py::test_health_server_endpoints PASSED                [ 57%]
+tests/test_health.py::test_health_probe_cli PASSED                       [ 61%]
+tests/test_models.py::test_user_model PASSED                             [ 65%]
+tests/test_models.py::test_product_ledger_properties_and_markups PASSED  [ 69%]
+tests/test_models.py::test_cart_item_and_unique_constraint PASSED        [ 73%]
+tests/test_models.py::test_order_and_bale_payment_transaction PASSED     [ 76%]
+tests/test_models.py::test_order_event_receipt_and_audit PASSED          [ 80%]
+tests/test_models.py::test_orm_relationships PASSED                      [ 84%]
+tests/test_operations.py::test_dockerfile_syntax_and_structure PASSED    [ 88%]
+tests/test_operations.py::test_docker_run_script_executable_and_syntax PASSED [ 92%]
+tests/test_operations.py::test_backup_script_syntax_and_options PASSED   [ 96%]
+tests/test_operations.py::test_ci_workflow_structure PASSED              [100%]
+
+============================== 26 passed in 5.05s ==============================

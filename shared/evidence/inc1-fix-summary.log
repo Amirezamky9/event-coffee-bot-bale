@@ -1,0 +1,35 @@
+[2026-09-01] Phase 2 Increment 1 Acceptance Fixes Validation Summary:
+
+1. ORM Relationships (app/db/models.py):
+   - Added typed relationship() attributes to all required models:
+     * User: cart_items, orders
+     * Product: cart_items
+     * Order: user, items, events, receipts, admin_deliveries, payment_transactions
+     * CartItem: user, product
+     * OrderItem: order
+     * OrderEvent: order
+     * PaymentReceipt: order, admin_deliveries
+     * AdminReceiptDelivery: order, receipt
+     * BalePaymentTransaction: order
+   - Used back_populates consistently with correct foreign/cascade definitions.
+   - Added focused relationship test in tests/test_models.py::test_orm_relationships.
+
+2. Card Number Placeholder (.env.example):
+   - Replaced realistic card digits with explicit non-credential placeholder '0000000000000000'.
+   - Added regression test in tests/test_config.py::test_env_example_has_safe_card_placeholder.
+
+3. Dead GDrive Sync Branch (backup.sh):
+   - Removed dead/unsupported off-host sync branch and unused GDRIVE_* variables.
+   - Retained required pg_dump custom format (-Fc), pg_restore validation, AES-256-CBC/PBKDF2 encryption, 14d/8w/6m retention rotation, and secret-safe manifest generation.
+   - Added regression check in tests/test_operations.py::test_backup_script_syntax_and_options.
+
+Verification Commands and Exit Codes:
+- uv sync: 0
+- uv run pytest -v: 0 (26 passed)
+- uv run ruff check .: 0
+- uv run ruff format --check .: 0
+- uv run mypy --strict app/: 0
+- bash -n docker-run.sh backup.sh: 0
+- docker build -t bale-coffee-bot:test-inc1-fix .: 0
+
+All forbidden scopes remain strictly absent.

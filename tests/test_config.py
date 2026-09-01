@@ -62,3 +62,19 @@ def test_get_settings_cached() -> None:
     s1 = get_settings()
     s2 = get_settings()
     assert s1 is s2
+
+
+def test_env_example_has_safe_card_placeholder() -> None:
+    from pathlib import Path
+
+    env_example = Path(__file__).resolve().parent.parent / ".env.example"
+    assert env_example.exists()
+    content = env_example.read_text(encoding="utf-8")
+    assert "CARD_NUMBER=" in content
+    # Ensure placeholder is clearly non-credential and no 16-digit real card format
+    assert (
+        "CARD_NUMBER=0000000000000000" in content
+        or "CARD_NUMBER=0000-0000-0000-0000" in content
+        or "placeholder" in content
+    )
+    assert "6037991122334455" not in content

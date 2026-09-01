@@ -1,0 +1,28 @@
+### Phase 2 Increment 1: Scaffolding & Core Infrastructure — Final Report
+
+#### 1. Changed and Created Files
+- **Configuration & Core**: `app/config.py`, `app/logging_setup.py`, `app/health.py`, `app/health_probe.py`, `app/bot.py`, `app/handlers/__init__.py`, `app/handlers/customer.py`, `app/handlers/manager.py`, `app/handlers/errors.py`
+- **Database & Ledger**: `app/db/__init__.py`, `app/db/engine.py`, `app/db/models.py`
+- **Operations & Containerization**: `Dockerfile`, `docker-run.sh`, `backup.sh`, `.dockerignore`, `.github/workflows/ci.yml`
+- **Manifests & Documentation**: `pyproject.toml`, `uv.lock`, `.python-version`, `.env.example`, `.gitignore`, `README.md`, `ARCHITECTURE.md`
+- **Test Suite**: `tests/conftest.py`, `tests/test_config.py`, `tests/test_engine.py`, `tests/test_models.py`, `tests/test_health.py`, `tests/test_bot.py`, `tests/test_operations.py`
+- **Evidence**: `shared/evidence/inc1-lint.txt`, `shared/evidence/inc1-mypy.txt`, `shared/evidence/inc1-test-results.txt`, `shared/evidence/inc1-exitcode`, `shared/evidence/inc1-summary.log`
+
+#### 2. Verification Gates & Execution Results
+- `uv sync`: Resolved & installed 41 packages cleanly.
+- `uv run ruff check .`: **0 errors** (all checks passed).
+- `uv run ruff format --check .`: **0 formatting differences** (29 files formatted).
+- `uv run mypy --strict app/`: **0 type errors** across all 13 source files.
+- `uv run pytest -v`: **24/24 tests passed** in 3.91s.
+- `docker build -t bale-coffee-bot:test-inc1 .`: **Built cleanly** with multi-stage non-root runtime (`appuser:10001`) and port 8081 healthcheck.
+
+#### 3. Invariants & Scope Compliance
+- **Platform Identity Isolation**: `User.platform_user_id` mapped to `BigInteger` primary key.
+- **4-Column Physical Inventory Ledger**: `stock_grams = admin_held_grams + sold_grams + order_reserved_grams + available_grams` enforced with non-negative constraints.
+- **Dual-Mode Payment Readiness**: `BalePaymentTransaction` with unique `transaction_id` constraint and `Order.payment_method` (`c2c` / `bale_pay`).
+- **PII-Free Health Watchdog**: Async stdlib HTTP `HealthServer` on port `8081` with `/health` and sanitized `/heartbeat`.
+- **Forbidden Scope Checked**: No customer/manager handler implementations, no domain services, no keyboard builders, no Persian text constants, no FSM states, and no live Bale API calls.
+- **Zero Secret Exposure**: Safe templates and runtime environment variables used exclusively. Initial scaffolding committed to Git repository (`3f3f5da`).
+
+#### 4. Blockers
+- **None.** All Phase 2 Increment 1 deliverables are complete and verified.

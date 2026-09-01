@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.db.models import (
     AdminAuditEvent,
@@ -195,3 +196,168 @@ async def test_order_event_receipt_and_audit(db_session: AsyncSession) -> None:
     query = select(AdminAuditEvent).where(AdminAuditEvent.admin_id == 87654321)
     res = await db_session.execute(query)
     assert res.scalar_one().action == "product_update"
+
+
+@pytest.mark.asyncio
+async def test_orm_relationships(db_session: AsyncSession) -> None:
+    """Verify typed SQLAlchemy relationship navigations across the model graph."""
+    user = User(
+        platform_user_id=98765432,
+        username="rel_tester",
+    )
+    product = Product(
+        name="Kenya AA",
+        base_price_per_kg=2_500_000,
+        stock_grams=2000,
+    )
+    db_session.add_all([user, product])
+    await db_session.commit()
+
+    cart_item = CartItem(
+        user_id=user.platform_user_id,
+        product_id=product.id,
+        weight="500g",
+        weight_grams=500,
+        qty=1,
+    )
+    order = Order(
+        user_id=user.platform_user_id,
+        status="new",
+        total=1_250_000,
+        allocated_grams=500,
+    )
+    db_session.add_all([cart_item, order])
+    await db_session.commit()
+
+    order_item = OrderItem(
+        order_id=order.id,
+        product_id=product.id,
+        name="Kenya AA",
+        price=1_250_000,
+        qty=1,
+    )
+    order_event = OrderEvent(
+        order_id=order.id,
+        event="created",
+    )
+    receipt = PaymentReceipt(
+        order_id=order.id,
+        file_id="fid_123",
+    )
+    tx = BalePaymentTransaction(
+        order_id=order.id,
+        transaction_id="tx_rel_01",
+        amount=1_250_000,
+    )
+    db_session.add_all([order_item, order_event, receipt, tx])
+    await db_session.commit()
+
+    delivery = AdminReceiptDelivery(
+        receipt_id=receipt.id,
+        order_id=order.id,
+        admin_id=11223344,
+        message_id=556677,
+    )
+    db_session.add(delivery)
+    await db_session.commit()
+
+    # Clear identity map and query with relationships loaded
+    db_session.expunge_all()
+
+    # User -> orders, cart_items
+    user_res = await db_session.execute(
+        select(User)
+        .options(selectinload(User.orders), selectinload(User.cart_items))
+        .where(User.platform_user_id == user.platform_user_id)
+    )
+    queried_user = user_res.scalar_one()
+    assert len(queried_user.orders) == 1
+    assert queried_user.orders[0].id == order.id
+    assert len(queried_user.cart_items) == 1
+    assert queried_user.cart_items[0].product_id == product.id
+
+    # Product -> cart_items
+    prod_res = await db_session.execute(
+        select(Product).options(selectinload(Product.cart_items)).where(Product.id == product.id)
+    )
+    queried_product = prod_res.scalar_one()
+    assert len(queried_product.cart_items) == 1
+    assert queried_product.cart_items[0].user_id == user.platform_user_id
+
+    # CartItem -> user, product
+    cart_res = await db_session.execute(
+        select(CartItem)
+        .options(selectinload(CartItem.user), selectinload(CartItem.product))
+        .where(CartItem.id == cart_item.id)
+    )
+    queried_cart = cart_res.scalar_one()
+    assert queried_cart.user.platform_user_id == user.platform_user_id
+    assert queried_cart.product.id == product.id
+
+    # Order -> user, items, events, receipts, admin_deliveries, payment_transactions
+    order_res = await db_session.execute(
+        select(Order)
+        .options(
+            selectinload(Order.user),
+            selectinload(Order.items).selectinload(OrderItem.order),
+            selectinload(Order.events).selectinload(OrderEvent.order),
+            selectinload(Order.receipts).selectinload(PaymentReceipt.order),
+            selectinload(Order.admin_deliveries).selectinload(AdminReceiptDelivery.order),
+            selectinload(Order.payment_transactions).selectinload(BalePaymentTransaction.order),
+        )
+        .where(Order.id == order.id)
+    )
+    queried_order = order_res.scalar_one()
+    assert queried_order.user.platform_user_id == user.platform_user_id
+    assert len(queried_order.items) == 1
+    assert queried_order.items[0].name == "Kenya AA"
+    assert queried_order.items[0].order.id == order.id
+    assert len(queried_order.events) == 1
+    assert queried_order.events[0].event == "created"
+    assert queried_order.events[0].order.id == order.id
+    assert len(queried_order.receipts) == 1
+    assert queried_order.receipts[0].file_id == "fid_123"
+    assert queried_order.receipts[0].order.id == order.id
+    assert len(queried_order.admin_deliveries) == 1
+    assert queried_order.admin_deliveries[0].admin_id == 11223344
+    assert queried_order.admin_deliveries[0].order.id == order.id
+    assert len(queried_order.payment_transactions) == 1
+    assert queried_order.payment_transactions[0].transaction_id == "tx_rel_01"
+    assert queried_order.payment_transactions[0].order.id == order.id
+
+    # PaymentReceipt -> order, admin_deliveries
+    receipt_res = await db_session.execute(
+        select(PaymentReceipt)
+        .options(
+            selectinload(PaymentReceipt.order),
+            selectinload(PaymentReceipt.admin_deliveries),
+        )
+        .where(PaymentReceipt.id == receipt.id)
+    )
+    queried_receipt = receipt_res.scalar_one()
+    assert queried_receipt.order.id == order.id
+    assert len(queried_receipt.admin_deliveries) == 1
+    assert queried_receipt.admin_deliveries[0].id == delivery.id
+
+    # AdminReceiptDelivery -> order, receipt
+    delivery_res = await db_session.execute(
+        select(AdminReceiptDelivery)
+        .options(
+            selectinload(AdminReceiptDelivery.order),
+            selectinload(AdminReceiptDelivery.receipt),
+        )
+        .where(AdminReceiptDelivery.id == delivery.id)
+    )
+    queried_delivery = delivery_res.scalar_one()
+    assert queried_delivery.order.id == order.id
+    assert queried_delivery.receipt is not None
+    assert queried_delivery.receipt.id == receipt.id
+
+    # BalePaymentTransaction -> order
+    tx_res = await db_session.execute(
+        select(BalePaymentTransaction)
+        .options(selectinload(BalePaymentTransaction.order))
+        .where(BalePaymentTransaction.id == tx.id)
+    )
+    queried_tx = tx_res.scalar_one()
+    assert queried_tx.order.id == order.id

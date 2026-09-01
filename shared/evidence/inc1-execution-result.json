@@ -1,0 +1,74 @@
+{
+  "status": "completed",
+  "session_id": "0d69b51d-6191-4e7f-8f2f-f1447efbc663",
+  "exit_code": 0,
+  "duration_seconds": 468.03292014682665,
+  "command": "execute",
+  "repo_root": "/opt/data/projects/event-coffee-bot-bale",
+  "result_text": "### Phase 2 Increment 1: Scaffolding & Core Infrastructure \u2014 Final Report\n\n#### 1. Changed and Created Files\n- **Configuration & Core**: `app/config.py`, `app/logging_setup.py`, `app/health.py`, `app/health_probe.py`, `app/bot.py`, `app/handlers/__init__.py`, `app/handlers/customer.py`, `app/handlers/manager.py`, `app/handlers/errors.py`\n- **Database & Ledger**: `app/db/__init__.py`, `app/db/engine.py`, `app/db/models.py`\n- **Operations & Containerization**: `Dockerfile`, `docker-run.sh`, `backup.sh`, `.dockerignore`, `.github/workflows/ci.yml`\n- **Manifests & Documentation**: `pyproject.toml`, `uv.lock`, `.python-version`, `.env.example`, `.gitignore`, `README.md`, `ARCHITECTURE.md`\n- **Test Suite**: `tests/conftest.py`, `tests/test_config.py`, `tests/test_engine.py`, `tests/test_models.py`, `tests/test_health.py`, `tests/test_bot.py`, `tests/test_operations.py`\n- **Evidence**: `shared/evidence/inc1-lint.txt`, `shared/evidence/inc1-mypy.txt`, `shared/evidence/inc1-test-results.txt`, `shared/evidence/inc1-exitcode`, `shared/evidence/inc1-summary.log`\n\n#### 2. Verification Gates & Execution Results\n- `uv sync`: Resolved & installed 41 packages cleanly.\n- `uv run ruff check .`: **0 errors** (all checks passed).\n- `uv run ruff format --check .`: **0 formatting differences** (29 files formatted).\n- `uv run mypy --strict app/`: **0 type errors** across all 13 source files.\n- `uv run pytest -v`: **24/24 tests passed** in 3.91s.\n- `docker build -t bale-coffee-bot:test-inc1 .`: **Built cleanly** with multi-stage non-root runtime (`appuser:10001`) and port 8081 healthcheck.\n\n#### 3. Invariants & Scope Compliance\n- **Platform Identity Isolation**: `User.platform_user_id` mapped to `BigInteger` primary key.\n- **4-Column Physical Inventory Ledger**: `stock_grams = admin_held_grams + sold_grams + order_reserved_grams + available_grams` enforced with non-negative constraints.\n- **Dual-Mode Payment Readiness**: `BalePaymentTransaction` with unique `transaction_id` constraint and `Order.payment_method` (`c2c` / `bale_pay`).\n- **PII-Free Health Watchdog**: Async stdlib HTTP `HealthServer` on port `8081` with `/health` and sanitized `/heartbeat`.\n- **Forbidden Scope Checked**: No customer/manager handler implementations, no domain services, no keyboard builders, no Persian text constants, no FSM states, and no live Bale API calls.\n- **Zero Secret Exposure**: Safe templates and runtime environment variables used exclusively. Initial scaffolding committed to Git repository (`3f3f5da`).\n\n#### 4. Blockers\n- **None.** All Phase 2 Increment 1 deliverables are complete and verified.",
+  "error_message": "",
+  "raw_json": {
+    "is_error": false,
+    "duration_api_ms": 331286,
+    "num_turns": 152,
+    "stop_reason": "end_turn",
+    "session_id": "0d69b51d-6191-4e7f-8f2f-f1447efbc663",
+    "total_cost_usd": 13.690680999999996,
+    "usage": {
+      "input_tokens": 1014823,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 14314832,
+      "output_tokens": 46122,
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 0,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "",
+      "iterations": [],
+      "speed": "standard"
+    },
+    "modelUsage": {
+      "claude-opus-5": {
+        "inputTokens": 1025179,
+        "outputTokens": 53117,
+        "cacheReadInputTokens": 14473722,
+        "cacheCreationInputTokens": 0,
+        "webSearchRequests": 0,
+        "costUSD": 13.690680999999996,
+        "contextWindow": 200000,
+        "maxOutputTokens": 64000,
+        "canonicalModel": "claude-opus-5",
+        "provider": "firstParty"
+      }
+    },
+    "permission_denials": [],
+    "terminal_reason": "completed",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "subtype": "success",
+    "api_error_status": null,
+    "result": "### Phase 2 Increment 1: Scaffolding & Core Infrastructure \u2014 Final Report\n\n#### 1. Changed and Created Files\n- **Configuration & Core**: `app/config.py`, `app/logging_setup.py`, `app/health.py`, `app/health_probe.py`, `app/bot.py`, `app/handlers/__init__.py`, `app/handlers/customer.py`, `app/handlers/manager.py`, `app/handlers/errors.py`\n- **Database & Ledger**: `app/db/__init__.py`, `app/db/engine.py`, `app/db/models.py`\n- **Operations & Containerization**: `Dockerfile`, `docker-run.sh`, `backup.sh`, `.dockerignore`, `.github/workflows/ci.yml`\n- **Manifests & Documentation**: `pyproject.toml`, `uv.lock`, `.python-version`, `.env.example`, `.gitignore`, `README.md`, `ARCHITECTURE.md`\n- **Test Suite**: `tests/conftest.py`, `tests/test_config.py`, `tests/test_engine.py`, `tests/test_models.py`, `tests/test_health.py`, `tests/test_bot.py`, `tests/test_operations.py`\n- **Evidence**: `shared/evidence/inc1-lint.txt`, `shared/evidence/inc1-mypy.txt`, `shared/evidence/inc1-test-results.txt`, `shared/evidence/inc1-exitcode`, `shared/evidence/inc1-summary.log`\n\n#### 2. Verification Gates & Execution Results\n- `uv sync`: Resolved & installed 41 packages cleanly.\n- `uv run ruff check .`: **0 errors** (all checks passed).\n- `uv run ruff format --check .`: **0 formatting differences** (29 files formatted).\n- `uv run mypy --strict app/`: **0 type errors** across all 13 source files.\n- `uv run pytest -v`: **24/24 tests passed** in 3.91s.\n- `docker build -t bale-coffee-bot:test-inc1 .`: **Built cleanly** with multi-stage non-root runtime (`appuser:10001`) and port 8081 healthcheck.\n\n#### 3. Invariants & Scope Compliance\n- **Platform Identity Isolation**: `User.platform_user_id` mapped to `BigInteger` primary key.\n- **4-Column Physical Inventory Ledger**: `stock_grams = admin_held_grams + sold_grams + order_reserved_grams + available_grams` enforced with non-negative constraints.\n- **Dual-Mode Payment Readiness**: `BalePaymentTransaction` with unique `transaction_id` constraint and `Order.payment_method` (`c2c` / `bale_pay`).\n- **PII-Free Health Watchdog**: Async stdlib HTTP `HealthServer` on port `8081` with `/health` and sanitized `/heartbeat`.\n- **Forbidden Scope Checked**: No customer/manager handler implementations, no domain services, no keyboard builders, no Persian text constants, no FSM states, and no live Bale API calls.\n- **Zero Secret Exposure**: Safe templates and runtime environment variables used exclusively. Initial scaffolding committed to Git repository (`3f3f5da`).\n\n#### 4. Blockers\n- **None.** All Phase 2 Increment 1 deliverables are complete and verified.",
+    "ttft_ms": 2854,
+    "ttft_stream_ms": 2830,
+    "time_to_request_ms": 283,
+    "type": "result",
+    "duration_ms": 466991,
+    "uuid": "53dfc48d-4614-4bce-a37f-75c63fc0333e"
+  },
+  "log_file": "/opt/data/coding/runtime/runs/run-20260901-152435-0d69b51d-6191-4e7f-8f2f-f1447efbc663.log",
+  "run_dir": "/opt/data/coding/runtime/runs/run-20260901-152435-0d69b51d-6191-4e7f-8f2f-f1447efbc663",
+  "plan_id": "plan-21355b44-cfc0-4930-8dfc-957494581b80",
+  "num_turns": 152,
+  "total_cost_usd": 13.690680999999996,
+  "path_drift_detected": false,
+  "drifted_paths": [],
+  "detected_path_drift": [],
+  "critical_drift_detected": false,
+  "critical_drifted_paths": [],
+  "blocked_scope": false
+}

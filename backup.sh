@@ -39,11 +39,6 @@ BACKUP_LOCK_FILE="${BACKUP_LOCK_FILE:-/tmp/bale-coffee-backup.lock}"
 BACKUP_MIN_DISK_MB="${BACKUP_MIN_DISK_MB:-500}"
 BACKUP_MIN_DISK_PERCENT="${BACKUP_MIN_DISK_PERCENT:-10}"
 BACKUP_KEY_FILE="${BACKUP_KEY_FILE:-/opt/data/keys/backup.key}"
-GDRIVE_SYNC_ENABLED="${GDRIVE_SYNC_ENABLED:-0}"
-GDRIVE_TOKEN_FILE="${GDRIVE_TOKEN_FILE:-/opt/data/google_token.json}"
-GDRIVE_CLIENT_SECRET_FILE="${GDRIVE_CLIENT_SECRET_FILE:-/opt/data/google_client_secret.json}"
-GDRIVE_ROOT_FOLDER_ID="${GDRIVE_ROOT_FOLDER_ID:-14KBouI_Swnhb39WcZ2CARX_bT1BelqIO}"
-GDRIVE_SUBFOLDER="${GDRIVE_SUBFOLDER:-Monitoring/Backups/Bale}"
 
 mkdir -p "$BACKUP_DIR"
 
@@ -266,47 +261,10 @@ case "$cmd" in
     fi
 
     off_host_status="OFF_HOST_BACKUP_BLOCKED_CREDENTIAL"
-    target_upload_file="${effective_enc_file:-$final_dump}"
+    echo "Notice: Off-host backup sync not configured (OFF_HOST_BACKUP_BLOCKED_CREDENTIAL)."
 
-    if [ "$GDRIVE_SYNC_ENABLED" = "1" ] && [ "$encryption_status" = "ENCRYPTION_SUCCESS" ] && [ -f "$GDRIVE_TOKEN_FILE" ] && [ -r "$GDRIVE_TOKEN_FILE" ]; then
-      echo "Attempting off-host Google Drive sync for $(basename "$target_upload_file")..."
-      upload_output=""
-      if upload_output="$(python3 -c "
-import sys, json
-from pathlib import Path
-sys.path.insert(0, '$(pwd)')
-from scripts.gdrive_sync import sync_backup_file
-
-try:
-    res = sync_backup_file(
-        local_path=Path('$target_upload_file'),
-        folder_path='$GDRIVE_SUBFOLDER',
-        root_folder_id='$GDRIVE_ROOT_FOLDER_ID',
-        token_path=Path('$GDRIVE_TOKEN_FILE'),
-        client_secret_path=Path('$GDRIVE_CLIENT_SECRET_FILE'),
-    )
-    print(json.dumps(res))
-except Exception as e:
-    sys.stderr.write(f'Drive sync failed: {e.__class__.__name__}\n')
-    sys.exit(1)
-" 2>&1)"; then
-        off_host_status="OFF_HOST_SYNCED"
-        echo "Status: OFF_HOST_SYNCED"
-      else
-        off_host_status="OFF_HOST_BACKUP_BLOCKED_CREDENTIAL"
-        echo "Notice: Off-host Google Drive sync failed or credentials invalid."
-      fi
-    else
-      echo "Notice: Off-host credentials or encryption not active (OFF_HOST_BACKUP_BLOCKED_CREDENTIAL)."
-    fi
-
-    if [ "$off_host_status" = "OFF_HOST_SYNCED" ]; then
-      retention_status="RETENTION_PRUNED"
-      run_retention_prune "$BACKUP_DIR" true
-    else
-      retention_status="RETENTION_DEFERRED_OFF_HOST_BLOCKED"
-      run_retention_prune "$BACKUP_DIR" false
-    fi
+    retention_status="RETENTION_DEFERRED_OFF_HOST_BLOCKED"
+    run_retention_prune "$BACKUP_DIR" false
 
     git_sha="$(git rev-parse HEAD 2>/dev/null || echo "unknown")"
     db_image_digest="$(docker inspect --format='{{index .RepoDigests 0}}' "$DB_NAME" 2>/dev/null || echo "unknown")"

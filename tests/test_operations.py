@@ -38,6 +38,8 @@ def test_backup_script_syntax_and_options() -> None:
     assert "balecoffee" in content
     assert "BACKUP_VALIDATED_LOCAL" in content
     assert "ENCRYPTION_SUCCESS" in content
+    assert "gdrive_sync" not in content
+    assert "GDRIVE_SYNC_ENABLED" not in content
 
     res = subprocess.run(["bash", "-n", str(backup_path)], capture_output=True, text=True)
     assert res.returncode == 0, f"backup.sh bash syntax error: {res.stderr}"
