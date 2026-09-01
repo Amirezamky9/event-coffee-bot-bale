@@ -208,6 +208,101 @@ exit 1
     assert "watchdog.sh" not in uninstalled_content
 
 
+def test_cron_target_lifecycle_uses_bale_target_and_preserves_unrelated_crontab(
+    tmp_path: Path,
+) -> None:
+    """Install, read back, and remove the Bale cron target without touching other jobs."""
+    mock_bin_dir = tmp_path / "bin"
+    mock_bin_dir.mkdir(parents=True)
+    target_dir = tmp_path / "cron.d"
+    target_dir.mkdir()
+    crontab_storage = tmp_path / "current_user_crontab"
+    crontab_storage.write_text(
+        "15 6 * * * /usr/bin/unrelated-job.sh\n", encoding="utf-8"
+    )
+
+    mock_docker = mock_bin_dir / "docker"
+    mock_docker.write_text("#!/bin/sh\nif [ \"$1\" = \"info\" ]; then exit 0; fi\nexit 0\n", encoding="utf-8")
+    mock_docker.chmod(0o755)
+    mock_crontab = mock_bin_dir / "crontab"
+    mock_crontab.write_text(
+        f'''#!/usr/bin/env bash
+STORAGE="{crontab_storage}"
+if [ "${{1:-}}" = "-l" ]; then
+    cat "$STORAGE"
+    exit 0
+elif [ "${{1:-}}" = "-r" ]; then
+    rm -f "$STORAGE"
+    exit 0
+elif [ -f "${{1:-}}" ]; then
+    cat "$1" > "$STORAGE"
+    exit 0
+fi
+exit 1
+''',
+        encoding="utf-8",
+    )
+    mock_crontab.chmod(0o755)
+
+    key_file = tmp_path / "backup.key"
+    key_file.write_text("k" * 32, encoding="utf-8")
+    key_file.chmod(0o600)
+    token_file = tmp_path / "google_token.json"
+    token_file.write_text("{}", encoding="utf-8")
+    token_file.chmod(0o600)
+    secret_file = tmp_path / "google_client_secret.json"
+    secret_file.write_text("{}", encoding="utf-8")
+    secret_file.chmod(0o600)
+
+    env = os.environ.copy()
+    env.update(
+        {
+            "PATH": f"{mock_bin_dir}:{env['PATH']}",
+            "HOME": str(tmp_path),
+            "CRON_D_TARGET": str(target_dir / "evcoffee-bale-operations"),
+            "BACKUP_KEY_FILE": str(key_file),
+            "GDRIVE_TOKEN_FILE": str(token_file),
+            "GDRIVE_CLIENT_SECRET_FILE": str(secret_file),
+            "OPERATIONS_STATE_DIR": str(tmp_path / "state"),
+            "SCHEDULER_OWNER_DECISION_FILE": str(tmp_path / "missing-decision"),
+        }
+    )
+
+    install = subprocess.run(
+        ["bash", str(INSTALL_SH), "install", "--mode", "crond"],
+        cwd=str(REPO_ROOT), env=env, capture_output=True, text=True
+    )
+    assert install.returncode == 0, install.stderr
+    target = Path(env["CRON_D_TARGET"])
+    assert target.is_file()
+    assert "evcoffee-bale-operations" in install.stdout
+    assert crontab_storage.read_text(encoding="utf-8") == "15 6 * * * /usr/bin/unrelated-job.sh\n"
+
+    status = subprocess.run(
+        ["bash", str(STATUS_SH)],
+        cwd=str(REPO_ROOT), env=env, capture_output=True, text=True
+    )
+    assert status.returncode == 0
+    scheduler_section = status.stdout.split("[5] Operations Scheduler Status:")[1].split("[6]")[0]
+    assert "SCHEDULER_INSTALLED" in scheduler_section
+    assert env["CRON_D_TARGET"] in scheduler_section
+
+    dry_run = subprocess.run(
+        ["bash", str(UNINSTALL_SH), "--dry-run"],
+        cwd=str(REPO_ROOT), env=env, capture_output=True, text=True
+    )
+    assert dry_run.returncode == 0
+    assert env["CRON_D_TARGET"] in dry_run.stdout
+
+    uninstall = subprocess.run(
+        ["bash", str(UNINSTALL_SH)],
+        cwd=str(REPO_ROOT), env=env, capture_output=True, text=True
+    )
+    assert uninstall.returncode == 0, uninstall.stderr
+    assert not target.exists()
+    assert crontab_storage.read_text(encoding="utf-8") == "15 6 * * * /usr/bin/unrelated-job.sh\n"
+
+
 def test_operations_status_prioritizes_owner_decision_over_active_scheduler(
     tmp_path: Path,
 ) -> None:

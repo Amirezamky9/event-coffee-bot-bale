@@ -18,7 +18,9 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 SCHEDULER_OWNER_DECISION_FILE="${SCHEDULER_OWNER_DECISION_FILE:-/opt/data/event-coffee-scheduler-owner-decision.md}"
-SYSTEMD_USER_DIR="${HOME}/.config/systemd/user"
+SYSTEMD_USER_DIR="${SYSTEMD_USER_DIR:-${HOME}/.config/systemd/user}"
+CRON_D_TARGET="${CRON_D_TARGET:-/etc/cron.d/evcoffee-bale-operations}"
+
 
 echo "=========================================================="
 echo "   EVENT Coffee Bale Store Operations Status"
@@ -52,8 +54,8 @@ if [ -f "$SCHEDULER_OWNER_DECISION_FILE" ] || [ "${SCHEDULER_OWNER_DECISION:-0}"
   echo "Status: NOT_INSTALLED_BY_OWNER_DECISION (Deferred to target server; see ${SCHEDULER_OWNER_DECISION_FILE})"
 elif command -v systemctl >/dev/null 2>&1 && (systemctl --user is-active --quiet evcoffee-watchdog.timer 2>/dev/null || [ -f "${SYSTEMD_USER_DIR}/evcoffee-watchdog.timer" ]); then
   echo "Status: SCHEDULER_INSTALLED (systemd user timers active/configured)"
-elif [ -f "/etc/cron.d/evcoffee-bale-operations" ]; then
-  echo "Status: SCHEDULER_INSTALLED (/etc/cron.d/evcoffee-bale-operations present)"
+elif [ -f "$CRON_D_TARGET" ]; then
+  echo "Status: SCHEDULER_INSTALLED (${CRON_D_TARGET} present)"
 elif command -v crontab >/dev/null 2>&1 && crontab -l 2>/dev/null | grep -q "$CRON_MARKER_START"; then
   echo "Status: SCHEDULER_INSTALLED (User crontab marker block active)"
 else

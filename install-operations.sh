@@ -124,11 +124,11 @@ restore_snapshot() {
 
   # 2. Restore /etc/cron.d
   if [ -f "${snapshot_dir}/crond-target" ]; then
-    if [ -w "$CRON_D_TARGET" ] || [ -w "/etc/cron.d" ]; then
+    if [ -w "$CRON_D_TARGET" ] || [ -w "$(dirname "$CRON_D_TARGET")" ]; then
       cp -p "${snapshot_dir}/crond-target" "$CRON_D_TARGET"
     fi
   elif [ -f "$CRON_D_TARGET" ]; then
-    if [ -w "$CRON_D_TARGET" ] || [ -w "/etc/cron.d" ]; then
+    if [ -w "$CRON_D_TARGET" ] || [ -w "$(dirname "$CRON_D_TARGET")" ]; then
       rm -f "$CRON_D_TARGET"
     fi
   fi
@@ -177,7 +177,7 @@ preflight_check() {
   if command -v systemctl >/dev/null 2>&1 && systemctl --user list-units >/dev/null 2>&1; then
     has_systemd=1
   fi
-  if [ -w "/etc/cron.d" ] 2>/dev/null; then
+  if [ -w "$(dirname "$CRON_D_TARGET")" ] 2>/dev/null; then
     has_crond=1
   fi
   if command -v crontab >/dev/null 2>&1; then
@@ -450,7 +450,7 @@ case "$ACTION" in
       echo "  - evcoffee-watchdog.service / .timer (every 2min: ${PROJECT_DIR}/watchdog.sh)"
       echo "  - evcoffee-backup.service / .timer (daily 03:00 UTC: ${PROJECT_DIR}/backup.sh dump)"
       echo "  - evcoffee-restore-drill.service / .timer (monthly 1st 04:00 UTC: ${PROJECT_DIR}/restore-drill.sh run)"
-    elif [ "$MODE" = "crond" ] || ([ "$MODE" = "auto" ] && [ -w "/etc/cron.d" ] 2>/dev/null); then
+    elif [ "$MODE" = "crond" ] || ([ "$MODE" = "auto" ] && [ -w "$(dirname "$CRON_D_TARGET")" ] 2>/dev/null); then
       echo "Target: ${CRON_D_TARGET}"
       generate_crond_content
     else
@@ -532,7 +532,7 @@ case "$ACTION" in
     fi
 
     # Strategy 2: /etc/cron.d if writable
-    if ([ "$MODE" = "auto" ] || [ "$MODE" = "crond" ]) && [ -w "/etc/cron.d" ] 2>/dev/null; then
+    if ([ "$MODE" = "auto" ] || [ "$MODE" = "crond" ]) && [ -w "$(dirname "$CRON_D_TARGET")" ] 2>/dev/null; then
       echo "Installing scheduler crontab to ${CRON_D_TARGET}..."
       if ! generate_crond_content > "${CRON_D_TARGET}.tmp"; then
         echo "ERROR: Failed to generate crond content. Restoring snapshot..." >&2

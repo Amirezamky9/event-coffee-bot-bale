@@ -61,7 +61,7 @@ fi
 
 # 2. Clean /etc/cron.d target if writable
 if [ -f "$CRON_D_TARGET" ]; then
-  if [ -w "$CRON_D_TARGET" ] || [ -w "/etc/cron.d" ]; then
+  if [ -w "$CRON_D_TARGET" ] || [ -w "$(dirname "$CRON_D_TARGET")" ]; then
     rm -f "$CRON_D_TARGET"
     echo "Removed scheduled operations configuration from ${CRON_D_TARGET}."
   else
