@@ -30,7 +30,10 @@ fi
 DB_NAME="${EVCOFFEE_DB_NAME:-evcoffee-bale-db}"
 BOT_NAME="${EVCOFFEE_BOT_NAME:-evcoffee-bale-bot}"
 PGUSER="${EVCOFFEE_PGUSER:-event}"
-PGPASSWORD="${POSTGRES_PASSWORD:-event_dev_pw}"
+if [ -z "${POSTGRES_PASSWORD:-}" ]; then
+  echo "ERROR: POSTGRES_PASSWORD must be set" >&2; exit 1
+fi
+PGPASSWORD="${POSTGRES_PASSWORD}"
 DB="${EVCOFFEE_PGDATABASE:-event}"
 BACKUP_DIR="${BACKUP_DIR:-backups}"
 BACKUP_LOCK_FILE="${BACKUP_LOCK_FILE:-/tmp/evcoffee-backup.lock}"

@@ -38,6 +38,7 @@ def test_backup_lock_contention(tmp_path):
         env["DOCKER"] = str(mock_docker)
         env["BACKUP_LOCK_FILE"] = str(lock_file)
         env["BACKUP_DIR"] = str(tmp_path / "backups")
+        env["POSTGRES_PASSWORD"] = "test_pg_password"
 
         res = subprocess.run(
             ["bash", str(BACKUP_SH), "dump"],
@@ -63,6 +64,7 @@ def test_backup_disk_preflight_failure_mb(tmp_path):
     env["DOCKER"] = str(mock_docker)
     env["BACKUP_DIR"] = str(tmp_path / "backups")
     env["BACKUP_MIN_DISK_MB"] = "999999999"
+    env["POSTGRES_PASSWORD"] = "test_pg_password"
 
     res = subprocess.run(
         ["bash", str(BACKUP_SH), "dump"],
@@ -89,6 +91,7 @@ def test_backup_disk_preflight_failure_percent(tmp_path):
     env["DOCKER"] = str(mock_docker)
     env["BACKUP_DIR"] = str(tmp_path / "backups")
     env["BACKUP_MIN_DISK_PERCENT"] = "100"  # impossible to have 100% free
+    env["POSTGRES_PASSWORD"] = "test_pg_password"
 
     res = subprocess.run(
         ["bash", str(BACKUP_SH), "dump"],
@@ -132,6 +135,7 @@ exit 0
     env["PATH"] = f"{mock_bin_dir}:{env['PATH']}"
     env["DOCKER"] = str(mock_docker)
     env["BACKUP_DIR"] = str(backup_dir)
+    env["POSTGRES_PASSWORD"] = "test_pg_password"
 
     res = subprocess.run(
         ["bash", str(BACKUP_SH), "dump"],
@@ -172,6 +176,7 @@ exit 0
     env["PATH"] = f"{mock_bin_dir}:{env['PATH']}"
     env["DOCKER"] = str(mock_docker)
     env["BACKUP_DIR"] = str(backup_dir)
+    env["POSTGRES_PASSWORD"] = "test_pg_password"
 
     res = subprocess.run(
         ["bash", str(BACKUP_SH), "dump"],
@@ -216,6 +221,7 @@ exit 0
     env["DOCKER"] = str(mock_docker)
     env["BACKUP_DIR"] = str(backup_dir)
     env["BACKUP_KEY_FILE"] = str(tmp_path / "nonexistent.key")
+    env["POSTGRES_PASSWORD"] = "test_pg_password"
     env.pop("BACKUP_ENCRYPTION_KEY", None)
     env.pop("GDRIVE_ACCESS_TOKEN", None)
 
@@ -297,6 +303,7 @@ exit 0
     env["BACKUP_DIR"] = str(backup_dir)
     env["BACKUP_KEY_FILE"] = str(key_file)
     env["GDRIVE_ACCESS_TOKEN"] = "ya29.mock_token_that_is_unverified"
+    env["POSTGRES_PASSWORD"] = "test_pg_password"
 
     res = subprocess.run(
         ["bash", str(BACKUP_SH), "dump"],
@@ -351,6 +358,7 @@ exit 0
     env["DOCKER"] = str(mock_docker)
     env["BACKUP_DIR"] = str(backup_dir)
     env["BACKUP_KEY_FILE"] = str(key_file)
+    env["POSTGRES_PASSWORD"] = "test_pg_password"
 
     res = subprocess.run(
         ["bash", str(BACKUP_SH), "dump"],
@@ -406,6 +414,7 @@ exit 0
     env["PATH"] = f"{mock_bin_dir}:{env['PATH']}"
     env["DOCKER"] = str(mock_docker)
     env["BACKUP_DIR"] = str(backup_dir)
+    env["POSTGRES_PASSWORD"] = "test_pg_password"
 
     res_raw = subprocess.run(
         ["bash", str(BACKUP_SH), "validate"],
@@ -479,6 +488,7 @@ exit 0
     env["PATH"] = f"{mock_bin_dir}:{env['PATH']}"
     env["DOCKER"] = str(mock_docker)
     env["BACKUP_DIR"] = str(backup_dir)
+    env["POSTGRES_PASSWORD"] = "test_pg_password"
 
     res = subprocess.run(
         ["bash", str(BACKUP_SH), "validate"],
@@ -506,6 +516,7 @@ def test_backup_retention_prune_blocked_when_offhost_unsynced(tmp_path):
     env = os.environ.copy()
     env["BACKUP_DIR"] = str(backup_dir)
     env["FORCE_PRUNE"] = "1"  # Production cannot bypass
+    env["POSTGRES_PASSWORD"] = "test_pg_password"
 
     res = subprocess.run(
         ["bash", str(BACKUP_SH), "prune"],
@@ -543,6 +554,7 @@ def test_backup_retention_policy_classification_and_prune(tmp_path):
     env["DOCKER"] = str(mock_docker)
     env["BACKUP_DIR"] = str(backup_dir)
     env["TEST_ONLY_ALLOW_UNSYNCED_PRUNE"] = "1"
+    env["POSTGRES_PASSWORD"] = "test_pg_password"
 
     res = subprocess.run(
         ["bash", str(BACKUP_SH), "prune"],
@@ -568,6 +580,7 @@ def test_backup_never_prunes_last_remaining_backup(tmp_path):
     env = os.environ.copy()
     env["BACKUP_DIR"] = str(backup_dir)
     env["TEST_ONLY_ALLOW_UNSYNCED_PRUNE"] = "1"
+    env["POSTGRES_PASSWORD"] = "test_pg_password"
 
     res = subprocess.run(
         ["bash", str(BACKUP_SH), "prune"],
@@ -603,6 +616,7 @@ def test_backup_status_and_list_commands(tmp_path):
 
     env = os.environ.copy()
     env["BACKUP_DIR"] = str(backup_dir)
+    env["POSTGRES_PASSWORD"] = "test_pg_password"
 
     res_list = subprocess.run(
         ["bash", str(BACKUP_SH), "list"],
@@ -721,6 +735,7 @@ exit 0
     env["DOCKER"] = str(mock_docker)
     env["BACKUP_DIR"] = str(backup_dir)
     env["BACKUP_KEY_FILE"] = str(key_file)
+    env["POSTGRES_PASSWORD"] = "test_pg_password"
 
     res = subprocess.run(
         ["bash", str(BACKUP_SH), "dump"],
