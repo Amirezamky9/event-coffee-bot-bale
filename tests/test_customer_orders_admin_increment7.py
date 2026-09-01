@@ -73,7 +73,7 @@ def _buttons(markup) -> list[tuple[str, str]]:
 async def _create_test_user_and_orders(db, user_id: int, count: int, other_user_id: int = 9999):
     async with db.session() as session:
         user = User(
-            tg_id=user_id,
+            platform_user_id=user_id,
             username=f"user_{user_id}",
             display_name=f"User {user_id}",
             phone="09120000000",
@@ -82,7 +82,7 @@ async def _create_test_user_and_orders(db, user_id: int, count: int, other_user_
         )
         session.add(user)
         other_user = User(
-            tg_id=other_user_id,
+            platform_user_id=other_user_id,
             username=f"user_{other_user_id}",
             display_name=f"User {other_user_id}",
             phone="09121111111",

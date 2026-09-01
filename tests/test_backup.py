@@ -733,9 +733,9 @@ exit 0
     enc_files = list(backup_dir.glob("*.dump.enc"))
     assert len(enc_files) == 1
     import stat
-
     assert stat.S_IMODE(enc_files[0].stat().st_mode) == 0o600
 
     manifest_files = list(backup_dir.glob("*.manifest.json"))
     assert len(manifest_files) == 1
     assert stat.S_IMODE(manifest_files[0].stat().st_mode) == 0o600
+

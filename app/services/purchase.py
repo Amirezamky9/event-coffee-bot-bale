@@ -43,7 +43,6 @@ def _get_order_lock(order_id: int) -> asyncio.Lock:
 def _utcnow() -> datetime:
     return datetime.now(UTC)
 
-
 ORDER_STATUSES = ("new", "confirmed", "shipped", "done", "cancelled")
 
 STATUS_PAID = "paid"
@@ -133,10 +132,13 @@ async def get_receipt_deliveries(
     return list((await session.scalars(stmt)).all())
 
 
+
 async def receipt_count(session: AsyncSession, order_id: int) -> int:
     """How many receipt photos have been saved for this order (0..N)."""
     total = await session.scalar(
-        select(func.count(PaymentReceipt.id)).where(PaymentReceipt.order_id == order_id)
+        select(func.count(PaymentReceipt.id)).where(
+            PaymentReceipt.order_id == order_id
+        )
     )
     return int(total or 0)
 
@@ -386,7 +388,9 @@ async def resubmit_receipt(
             for pid, req in req_per_prod.items():
                 p = prod_map.get(pid)
                 if p is None or not p.active or p.available_grams < req:
-                    raise InsufficientStockError(f"Insufficient stock to resubmit order {order_id}")
+                    raise InsufficientStockError(
+                        f"Insufficient stock to resubmit order {order_id}"
+                    )
 
             total_reallocated = 0
             for it in items:
@@ -526,9 +530,14 @@ async def set_tracking_note(
     return order
 
 
-async def list_user_orders(session: AsyncSession, user_id: int, limit: int = 20) -> list[Order]:
+async def list_user_orders(
+    session: AsyncSession, user_id: int, limit: int = 20
+) -> list[Order]:
     rows = await session.execute(
-        select(Order).where(Order.user_id == user_id).order_by(Order.id.desc()).limit(limit)
+        select(Order)
+        .where(Order.user_id == user_id)
+        .order_by(Order.id.desc())
+        .limit(limit)
     )
     return list(rows.scalars())
 
@@ -536,7 +545,9 @@ async def list_user_orders(session: AsyncSession, user_id: int, limit: int = 20)
 async def list_orders(session: AsyncSession, limit: int = 30) -> list[Order]:
     """All orders newest-first, optionally capped. Admin list is paginated via
     :func:`list_orders_paged` — keep this for tests and small call sites."""
-    rows = (await session.execute(select(Order).order_by(Order.id.desc()).limit(limit))).scalars()
+    rows = (
+        await session.execute(select(Order).order_by(Order.id.desc()).limit(limit))
+    ).scalars()
     return list(rows)
 
 
@@ -577,7 +588,9 @@ async def list_orders_paged(
 
 async def get_order_items(session: AsyncSession, order_id: int) -> list[OrderItem]:
     rows = (
-        await session.execute(select(OrderItem).where(OrderItem.order_id == order_id))
+        await session.execute(
+            select(OrderItem).where(OrderItem.order_id == order_id)
+        )
     ).scalars()
     return list(rows)
 

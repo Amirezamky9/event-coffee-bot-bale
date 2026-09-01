@@ -298,7 +298,7 @@ async def test_legacy_database_migration_additive_no_drop():
             text(
                 """
             CREATE TABLE users (
-                tg_id BIGINT PRIMARY KEY,
+                platform_user_id BIGINT PRIMARY KEY,
                 username VARCHAR(64),
                 display_name VARCHAR(128),
                 phone VARCHAR(32),

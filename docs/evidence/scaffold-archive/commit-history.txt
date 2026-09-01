@@ -1,0 +1,4 @@
+5f30cb3 fix(port): align remaining divergent files with Telegram baseline
+d4c6b07 feat(port): reconcile Bale with Telegram baseline b6159d2d
+9865206 fix(models,config,ops): resolve Increment 1 acceptance findings
+3f3f5da feat(scaffolding): Increment 1 scaffolding, core models, health probe, and operations

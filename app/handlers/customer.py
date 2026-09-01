@@ -192,7 +192,9 @@ async def product_select(call: CallbackQuery, db: SessionManager) -> None:
         await call.answer(texts.TOAST_PRODUCT_GONE, show_alert=True)
         return
     caption = _product_caption(product, weight, qty)
-    mark = product_detail(pid, product.weight_variants or [], weight, qty)
+    mark = product_detail(
+        pid, product.weight_variants or [], weight, qty
+    )
     if product.image_url:
         msg = call.message
         if isinstance(msg, Message):
@@ -629,7 +631,11 @@ async def payment_photo(message: Message, state: FSMContext, db: SessionManager)
     photo = message.photo[-1]
     async with db.session() as session:
         order = await purchase.order_awaiting_payment(session, order_id)
-        if order is None or message.from_user is None or order.user_id != message.from_user.id:
+        if (
+            order is None
+            or message.from_user is None
+            or order.user_id != message.from_user.id
+        ):
             await state.clear()
             await message.answer(texts.ERROR_GENERIC, reply_markup=kb.pad_start())
             return
@@ -731,7 +737,9 @@ def _payment_prompt() -> str:
     return f"{instructions}\n\n{support}" if support else instructions
 
 
-async def _notify_admins_resubmit(call: CallbackQuery, db: SessionManager, order_id: int) -> None:
+async def _notify_admins_resubmit(
+    call: CallbackQuery, db: SessionManager, order_id: int
+) -> None:
     """Tell every admin the customer is re-submitting a receipt for an order."""
     bot = call.bot
     if bot is None:
@@ -770,7 +778,9 @@ async def _notify_admins(message: Message, db: SessionManager, order_id: int) ->
         spec = f"{escape(it.weight or '—')}g"
         if it.grind:
             grind_label = (
-                texts.PRODUCT_GRIND_WHOLE if it.grind == "whole" else texts.PRODUCT_GRIND_GROUND
+                texts.PRODUCT_GRIND_WHOLE
+                if it.grind == "whole"
+                else texts.PRODUCT_GRIND_GROUND
             )
             spec += f", {grind_label}"
         item_rows.append(f"• {escape(it.name)} ×{it.qty} ({spec})")
@@ -853,7 +863,10 @@ async def my_orders(call: CallbackQuery, db: SessionManager) -> None:
         await edit_text(call, texts.ORDERS_LIST_EMPTY, kb.pad_start())
         return
     rows = [{"id": o.id, "status": o.status, "total": o.total} for o in orders]
-    lines = [f"#{o.id} — <b>{_status_label(o.status)}</b> — {o.total:,} ریال" for o in orders]
+    lines = [
+        f"#{o.id} — <b>{_status_label(o.status)}</b> — {o.total:,} ریال"
+        for o in orders
+    ]
     body = texts.ORDERS_LIST_TITLE + "\n\n" + "\n".join(lines)
     await edit_text(call, body, kb.customer_orders_keyboard(rows))
 
@@ -881,7 +894,9 @@ async def my_order_detail(call: CallbackQuery, db: SessionManager) -> None:
         spec = f"{escape(it.weight or '—')}g"
         if it.grind:
             grind_label = (
-                texts.PRODUCT_GRIND_WHOLE if it.grind == "whole" else texts.PRODUCT_GRIND_GROUND
+                texts.PRODUCT_GRIND_WHOLE
+                if it.grind == "whole"
+                else texts.PRODUCT_GRIND_GROUND
             )
             spec += f", {grind_label}"
         item_rows.append(f"• {escape(it.name)} ×{it.qty} ({spec}) — {it.price:,} ریال")

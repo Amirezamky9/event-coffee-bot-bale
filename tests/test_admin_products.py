@@ -60,8 +60,8 @@ class _FakeSettings:
     admin_ids = {111, 222}
     admin_contact_label = "@adminfoo"
 
-    def is_admin(self, tg_id: int) -> bool:
-        return tg_id in self.admin_ids
+    def is_admin(self, user_id: int) -> bool:
+        return user_id in self.admin_ids
 
 
 @pytest.fixture(autouse=True)
@@ -77,7 +77,6 @@ def _patch_admin_settings_and_edit_text(monkeypatch):
 
 
 # --- Repository Layer Tests ---
-
 
 async def test_admin_orders_page_preserves_status_filter(seeded, monkeypatch):
     captured: list[tuple[int, str | None]] = []
@@ -127,7 +126,6 @@ async def test_admin_soft_delete_keeps_row(seeded):
 
 
 # --- Access Control Tests ---
-
 
 async def test_unauthorized_user_denied_on_admin_entry():
     msg = _Message("/admin", user_id=999)  # 999 not in admin_ids
@@ -180,7 +178,6 @@ async def test_unauthorized_user_ignored_on_admin_fsm_messages(seeded):
 
 
 # --- Product Add Wizard (FSM) & Validation Tests ---
-
 
 async def test_admin_add_product_happy_path(seeded):
     ctx = _ctx(111)
@@ -266,7 +263,6 @@ async def test_admin_add_product_validation_errors(seeded):
 
 # --- Product Edit Wizard & Validation Tests ---
 
-
 async def test_admin_edit_product_validation_and_digit_normalization(seeded):
     async with seeded.session() as session:
         p = (await products.list_all(session))[0]
@@ -299,7 +295,6 @@ async def test_admin_edit_product_validation_and_digit_normalization(seeded):
 
 
 # --- Destructive Action Confirmation Tests ---
-
 
 async def test_admin_product_delete_requires_confirmation(seeded):
     async with seeded.session() as session:
@@ -342,7 +337,6 @@ async def test_admin_product_delete_requires_confirmation(seeded):
 
 
 # --- Admin Cancellation Tests ---
-
 
 @pytest.mark.parametrize("cancel_word", ["بازگشت", "انصراف", "/cancel"])
 async def test_admin_fsm_cancellation_by_text(cancel_word):

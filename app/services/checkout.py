@@ -84,7 +84,9 @@ async def commit_order(
         try:
             cart_rows = (
                 await session.scalars(
-                    select(CartItem).where(CartItem.user_id == user_id).order_by(CartItem.id)
+                    select(CartItem)
+                    .where(CartItem.user_id == user_id)
+                    .order_by(CartItem.id)
                 )
             ).all()
             if not cart_rows:
@@ -99,7 +101,11 @@ async def commit_order(
                     await stack.enter_async_context(_get_product_lock(pid))
 
                 # Load products with row-level locks if supported
-                stmt = select(Product).where(Product.id.in_(product_ids)).order_by(Product.id)
+                stmt = (
+                    select(Product)
+                    .where(Product.id.in_(product_ids))
+                    .order_by(Product.id)
+                )
                 if session.bind and session.bind.dialect.name == "postgresql":
                     stmt = stmt.with_for_update()
 
@@ -126,7 +132,9 @@ async def commit_order(
                     if not w_grams or w_grams <= 0:
                         try:
                             w_grams = (
-                                int(it.weight) if it.weight and it.weight.strip().isdigit() else 250
+                                int(it.weight)
+                                if it.weight and it.weight.strip().isdigit()
+                                else 250
                             )
                         except Exception:
                             w_grams = 250
@@ -147,7 +155,9 @@ async def commit_order(
                 # Drain cart atomically
                 deleted_cart_rows = (
                     await session.scalars(
-                        delete(CartItem).where(CartItem.user_id == user_id).returning(CartItem)
+                        delete(CartItem)
+                        .where(CartItem.user_id == user_id)
+                        .returning(CartItem)
                     )
                 ).all()
                 if not deleted_cart_rows:
@@ -168,7 +178,9 @@ async def commit_order(
                     if not w_grams or w_grams <= 0:
                         try:
                             w_grams = (
-                                int(it.weight) if it.weight and it.weight.strip().isdigit() else 250
+                                int(it.weight)
+                                if it.weight and it.weight.strip().isdigit()
+                                else 250
                             )
                         except Exception:
                             w_grams = 250

@@ -41,8 +41,6 @@ RUN chown -R appuser:appuser /srv/app
 
 USER appuser
 
-EXPOSE 8081
-
 HEALTHCHECK --interval=20s --timeout=5s --start-period=15s --retries=3 \
     CMD python -m app.health_probe || exit 1
 

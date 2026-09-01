@@ -1,8 +1,8 @@
-"""SQLAlchemy 2 typed ORM models for the EVENT shop.
+"""SQLAlchemy 2 typed ORM models for the Bale Coffee Shop.
 
 Status/churn-sensitive note: order status is a plain string column. Allowed
-values and their transitions are enforced in `app/services/purchase.py`, not
-at the DB layer, so the mapping stays authoritative in one place.
+values and their transitions are enforced in service layers, not at the DB layer,
+so the mapping stays authoritative in one place.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from sqlalchemy import (
     Text,
     text,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.types import JSON
 
 from app.db.engine import Base
@@ -38,7 +38,7 @@ class User(Base):
         Index("idx_users_username", "username"),
     )
 
-    tg_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    platform_user_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     username: Mapped[str | None] = mapped_column(String(64), nullable=True)
     display_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
     first_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -48,6 +48,19 @@ class User(Base):
     address: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+
+    cart_items: Mapped[list[CartItem]] = relationship(
+        "CartItem",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        primaryjoin="User.platform_user_id == foreign(CartItem.user_id)",
+    )
+    orders: Mapped[list[Order]] = relationship(
+        "Order",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        primaryjoin="User.platform_user_id == foreign(Order.user_id)",
     )
 
 
@@ -70,19 +83,11 @@ class Product(Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     # Pricing (base_price_per_kg in Rial per 1000g; price is legacy snapshot)
-    base_price_per_kg: Mapped[int] = mapped_column(
-        Integer, nullable=False, default=1_000_000
-    )
-    price: Mapped[int] = mapped_column(Integer, nullable=False, default=0)  # Legacy Rial snapshot
-    weight_variants: Mapped[list[Any]] = mapped_column(
-        JSON, nullable=False, default=list
-    )
-    package_markups: Mapped[dict[str, Any]] = mapped_column(
-        JSON, nullable=False, default=dict
-    )
-    is_canonical: Mapped[bool] = mapped_column(
-        nullable=False, default=True
-    )  # Distinguishes canonical vs unconfigured legacy products
+    base_price_per_kg: Mapped[int] = mapped_column(Integer, nullable=False, default=1_000_000)
+    price: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    weight_variants: Mapped[list[Any]] = mapped_column(JSON, nullable=False, default=list)
+    package_markups: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    is_canonical: Mapped[bool] = mapped_column(nullable=False, default=True)
 
     # 4-Component Inventory Ledger (in integer grams)
     stock_grams: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -94,6 +99,12 @@ class Product(Base):
     image_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     active: Mapped[bool] = mapped_column(nullable=False, default=True)
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    cart_items: Mapped[list[CartItem]] = relationship(
+        "CartItem",
+        back_populates="product",
+        cascade="all, delete-orphan",
+    )
 
     def get_markup(self, weight_grams: int) -> int:
         """Return non-negative integer percentage markup for package weight."""
@@ -126,12 +137,7 @@ class Product(Base):
     @property
     def available_grams(self) -> int:
         """Free capacity available for customer checkout orders."""
-        return (
-            self.stock_grams
-            - self.admin_held_grams
-            - self.sold_grams
-            - self.order_reserved_grams
-        )
+        return self.stock_grams - self.admin_held_grams - self.sold_grams - self.order_reserved_grams
 
     @property
     def physical_on_hand_grams(self) -> int:
@@ -155,6 +161,16 @@ class CartItem(Base):
     grind: Mapped[str | None] = mapped_column(String(16), nullable=True)
     qty: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
 
+    user: Mapped[User] = relationship(
+        "User",
+        back_populates="cart_items",
+        primaryjoin="foreign(CartItem.user_id) == User.platform_user_id",
+    )
+    product: Mapped[Product] = relationship(
+        "Product",
+        back_populates="cart_items",
+    )
+
 
 class Order(Base):
     __tablename__ = "orders"
@@ -177,8 +193,42 @@ class Order(Base):
     shipping: Mapped[dict[str, str]] = mapped_column(
         JSON, nullable=False, default=dict
     )
+    payment_method: Mapped[str] = mapped_column(String(24), nullable=False, default="c2c")
+    bale_transaction_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    bale_invoice_payload: Mapped[str | None] = mapped_column(String(128), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+
+    user: Mapped[User] = relationship(
+        "User",
+        back_populates="orders",
+        primaryjoin="foreign(Order.user_id) == User.platform_user_id",
+    )
+    payment_transactions: Mapped[list[BalePaymentTransaction]] = relationship(
+        "BalePaymentTransaction",
+        back_populates="order",
+        cascade="all, delete-orphan",
+    )
+    items: Mapped[list[OrderItem]] = relationship(
+        "OrderItem",
+        back_populates="order",
+        cascade="all, delete-orphan",
+    )
+    events: Mapped[list[OrderEvent]] = relationship(
+        "OrderEvent",
+        back_populates="order",
+        cascade="all, delete-orphan",
+    )
+    receipts: Mapped[list[PaymentReceipt]] = relationship(
+        "PaymentReceipt",
+        back_populates="order",
+        cascade="all, delete-orphan",
+    )
+    admin_deliveries: Mapped[list[AdminReceiptDelivery]] = relationship(
+        "AdminReceiptDelivery",
+        back_populates="order",
+        cascade="all, delete-orphan",
     )
 
 
@@ -207,6 +257,8 @@ class OrderItem(Base):
     grind: Mapped[str | None] = mapped_column(String(16), nullable=True)
     qty: Mapped[int] = mapped_column(Integer, nullable=False)
 
+    order: Mapped[Order] = relationship("Order", back_populates="items")
+
 
 class OrderEvent(Base):
     __tablename__ = "order_events"
@@ -227,6 +279,8 @@ class OrderEvent(Base):
         DateTime(timezone=True), nullable=False, default=_utcnow
     )
 
+    order: Mapped[Order] = relationship("Order", back_populates="events")
+
 
 class PaymentReceipt(Base):
     __tablename__ = "payment_receipts"
@@ -245,6 +299,14 @@ class PaymentReceipt(Base):
     unique_id: Mapped[str | None] = mapped_column(Text, nullable=True)
     submitted_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+
+    order: Mapped[Order] = relationship("Order", back_populates="receipts")
+
+    admin_deliveries: Mapped[list[AdminReceiptDelivery]] = relationship(
+        "AdminReceiptDelivery",
+        back_populates="receipt",
+        cascade="all, delete-orphan",
     )
 
 
@@ -278,6 +340,12 @@ class AdminReceiptDelivery(Base):
     final_actor_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     final_status: Mapped[str | None] = mapped_column(String(24), nullable=True)
 
+    order: Mapped[Order] = relationship("Order", back_populates="admin_deliveries")
+
+    receipt: Mapped[PaymentReceipt | None] = relationship(
+        "PaymentReceipt", back_populates="admin_deliveries"
+    )
+
 
 class AdminAuditEvent(Base):
     """Additive tracking of administrative actions for auditing and compliance."""
@@ -296,3 +364,31 @@ class AdminAuditEvent(Base):
         DateTime(timezone=True), nullable=False, default=_utcnow
     )
 
+
+class BalePaymentTransaction(Base):
+    __tablename__ = "bale_payment_transactions"
+    __table_args__ = (
+        Index("idx_bale_pay_trans_id", "transaction_id", unique=True),
+        Index("idx_bale_pay_order_id", "order_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(
+        ForeignKey("orders.id", ondelete="CASCADE"), nullable=False
+    )
+    transaction_id: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending")
+    amount: Mapped[int] = mapped_column(Integer, nullable=False)  # Rial
+    currency: Mapped[str] = mapped_column(String(16), nullable=False, default="IRR")
+    inquiry_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    inquiry_checked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+
+    order: Mapped[Order] = relationship(
+        "Order",
+        back_populates="payment_transactions",
+    )

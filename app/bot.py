@@ -18,9 +18,9 @@ from app.config import Settings, get_settings
 from app.db.engine import SessionManager
 from app.handlers import customer, errors, manager
 from app.health import (
-    BaleCallMiddleware,
     HealthServer,
     HeartbeatCollector,
+    BaleCallMiddleware,
     UpdateHeartbeatMiddleware,
 )
 from app.logging_setup import setup_logging

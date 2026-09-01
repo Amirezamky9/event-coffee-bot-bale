@@ -1,5 +1,5 @@
 {
-  "marker": "INC1_AUDIT_DONE",
+  "marker": "INC1_RECOVERY_DONE",
   "plan_id": "bale-port-v2-baseline-sync-20260901",
   "target_repo": "/opt/data/projects/event-coffee-bot-bale",
   "baseline_repo": "/opt/data/projects/event-coffee-bot-v2",
@@ -7,27 +7,52 @@
   "baseline_clean_at_sha": true,
   "runtime_env_opened": false,
   "live_call_commit_push_deploy": false,
-  "scope": {
-    "increment_1_core": "complete",
-    "completed_ahead_of_phase": ["handlers", "keyboards/edit utilities", "FSM states/texts/validation", "pure services", "operations scripts/systemd tooling", "broader regression tests"],
-    "retained_historical_evidence": true,
-    "port_reconciled_modified": false
+  "recovery": {
+    "restored_model": "app/db/models.py restored to authoritative Bale schema with User.platform_user_id and BalePaymentTransaction",
+    "restored_model_tests": "tests/test_models.py restored with authoritative model and relationship coverage",
+    "internal_identity": "ORM references use platform_user_id",
+    "public_compatibility": "tg_id retained only as intentional service/API/serialized/callback naming",
+    "legacy_migration": "Added payment_method and bale_transaction_id additive migrations for SQLite and PostgreSQL",
+    "protected_evidence_untouched": ["shared/evidence/PORT_RECONCILED.md"]
   },
-  "repairs": [
-    "accounts service uses User.platform_user_id internally while retaining tg_id API fields",
-    "manager handler uses User.platform_user_id",
-    "compatibility db_session and in_memory_db fixtures restored",
-    "stale setup_logging argument removed",
-    "Ruff formatting/import ordering applied"
-  ],
   "checks": {
-    "full_current_suite": {"command": ".venv/bin/pytest", "exit_code": 1, "passed": 293, "failed": 126, "note": "Ahead-of-phase regression failures remain; not claimed green."},
-    "focused_increment_1_gate": {"command": ".venv/bin/pytest tests/test_cart.py tests/test_checkout.py tests/test_models.py", "exit_code": 0, "passed": 23},
-    "ruff_check": {"command": ".venv/bin/ruff check .", "exit_code": 0, "result": "All checks passed"},
-    "mypy_strict": {"command": ".venv/bin/mypy --strict app", "exit_code": 0, "result": "No issues found in 25 source files"},
-    "telegram_baseline": {"command": "git -C /opt/data/projects/event-coffee-bot-v2 diff --quiet b6159d2d9216d821c0cfd2c34ae5b469ca99607d --", "exit_code": 0, "result": "clean"},
-    "secret_scan": {"result": "Completed with filename/content-pattern checks excluding runtime.env; runtime.env was not opened. Matches were placeholders/tests/lock/evidence/history text, not runtime credentials."}
+    "focused_increment_1_gate": {
+      "command": ".venv/bin/pytest tests/test_models.py tests/test_cart.py tests/test_checkout.py",
+      "exit_code": 0,
+      "passed": 23
+    },
+    "full_current_suite": {
+      "command": ".venv/bin/pytest",
+      "exit_code": 0,
+      "passed": 425,
+      "failed": 0
+    },
+    "ruff_format": {
+      "command": ".venv/bin/ruff format --check .",
+      "exit_code": 0,
+      "result": "97 files already formatted"
+    },
+    "ruff_check": {
+      "command": ".venv/bin/ruff check .",
+      "exit_code": 0,
+      "result": "All checks passed"
+    },
+    "mypy_strict": {
+      "command": ".venv/bin/mypy --strict app",
+      "exit_code": 0,
+      "result": "Success: no issues found in 25 source files"
+    },
+    "telegram_baseline": {
+      "command": "git -C /opt/data/projects/event-coffee-bot-v2 rev-parse HEAD; git -C /opt/data/projects/event-coffee-bot-v2 diff --quiet b6159d2d9216d821c0cfd2c34ae5b469ca99607d --",
+      "sha": "b6159d2d9216d821c0cfd2c34ae5b469ca99607d",
+      "diff_exit_code": 0,
+      "result": "clean"
+    },
+    "secret_handling": {
+      "runtime_env_opened": false,
+      "result": "Protected runtime.env was not opened, read, printed, logged, hashed, or modified"
+    }
   },
-  "remaining_work": ["Native Bale payment engine and reconciliation", "full integration and ahead-of-phase regression repairs", "final complete suite quality gates"],
-  "blockers": ["Full current suite remains red outside the focused Increment 1 gate; failures belong to the already-present ahead-of-phase surface and require later reconciliation."]
+  "blockers": [],
+  "next_phase": "Payment/deployment work may proceed only under separate authorization."
 }

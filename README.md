@@ -1,68 +1,85 @@
-# EVENT Coffee Bale Store (Bale Bot Sibling)
+# EVENT Coffee Telegram Store (v2)
 
-A production-grade Persian Bale store for the **EVENT** coffee shop:
-catalog browsing, cart, multi-step checkout, manual card-to-card payment, and native Bale Pay readiness with admin approval.
+A production-grade Persian Telegram store for the **EVENT** coffee shop:
+catalog browsing, cart, multi-step checkout, and manual card-to-card payment
+with admin approval.
 
-- **Stack:** Python 3.12 · aiogram 3.30+ (via `TelegramAPIServer.from_base("https://tapi.bale.ai")`) · SQLAlchemy 2 async · asyncpg · PostgreSQL 16 (Docker) · uv
+- **Stack:** Python 3.12 · aiogram 3.30 · SQLAlchemy 2 async · asyncpg ·
+  PostgreSQL 16 (Docker) · uv
 - **Tests:** pytest (SQLite in-memory) · ruff · mypy --strict
 - **Language:** Persian (fa) customer experience
 
 ## Quick start
 
 ```bash
-cp .env.example .env        # fill in BALE_BOT_TOKEN, BALE_ADMIN_IDS, CARD_*
+cp .env.example .env        # fill in TELEGRAM_BOT_TOKEN, TELEGRAM_ADMIN_IDS, CARD_*
 uv sync                     # install deps
-uv run pytest tests/        # unit & integration tests
-uv run ruff check .
-uv run ruff format --check .
-uv run mypy --strict app/
-./docker-run.sh up          # postgres (port 15440) + bot stack (port 8081)
+uv run pytest tests/        # 124 tests
+uv run ruff check app/ tests/
+uv run mypy app/
+DOCKER=/tmp/dockerex/docker ./docker-run.sh up   # postgres + bot stack
 ./docker-run.sh down        # stop (data volume kept)
 ```
 
-`docker-run.sh` creates a project network `bale-coffee-net`, a Postgres 16 container on `localhost:15440` (non-root user `bale_coffee`), waits for `pg_isready`, builds the bot image (non-root runtime `appuser:10001`), and starts the bot with long polling and health probe on port 8081.
+`docker-run.sh` creates a project network, a Postgres 16 container on
+`localhost:15439` (non-root user `event`), waits for `pg_isready`, builds the
+bot image (non-root runtime), and starts the bot with long polling.
 
 ## Operations, Monitoring & Backups
 
-`./backup.sh` takes a hardened custom-format (`pg_dump -Fc`) snapshot of the live Postgres into `backups/`, with SHA-256 integrity check, structural `pg_restore --list` validation, AES-256-CBC encryption, atomic rename, and 14d/8w/6m retention policy:
+`./backup.sh` takes a hardened custom-format (`pg_dump -Fc`) snapshot of the live
+Postgres into `backups/`, with SHA-256 integrity check, structural `pg_restore --list`
+validation, AES-256-CBC encryption, atomic rename, and 14d/8w/6m retention policy:
 
 ```bash
 ./backup.sh dump       # take an atomic validated backup now
 ./backup.sh list       # show recent dumps and sizes
 ./backup.sh validate   # prove newest dump is restorable
 ./backup.sh status     # show newest manifest details
-./backup.sh prune      # run retention policy pruning
+./watchdog.sh          # run 9-point host watchdog and alert state engine
+./restore-drill.sh     # run monthly isolated ephemeral restore drill
+./operations-status.sh # unified status of all monitoring & backup subsystems
 ```
 
-## Architectural Highlights
+Automated operations can be scheduled via `./install-operations.sh`.
+See `docs/operations/` for complete runbooks, ADR evidence, and recovery procedures.
 
-- **Bale Bot API Adapter:** Uses aiogram 3 with `TelegramAPIServer.from_base("https://tapi.bale.ai")` and `AiohttpSession`.
-- **Platform Identity Isolation:** `User.platform_user_id` as BigInteger primary key decoupled from Telegram numeric spaces.
-- **4-Column Physical Inventory Ledger:** Schema check constraints enforcing `stock_grams = admin_held_grams + sold_grams + order_reserved_grams + available_grams`.
-- **Dual-Mode Payment Readiness:** Schema support for `BalePaymentTransaction` with `UNIQUE(transaction_id)` constraint, plus `payment_method` (`c2c` / `bale_pay`) and `bale_transaction_id` on `Order`.
-- **PII-Free Health Watchdog:** Async stdlib HTTP `HealthServer` on port `8081` with `/health` and `/heartbeat` endpoints, `HeartbeatCollector`, and CLI `health_probe.py`.
-- **Idempotent Database Migrations:** `SessionManager.initdb()` supporting SQLite PRAGMA table inspection and PostgreSQL `ALTER TABLE ADD COLUMN IF NOT EXISTS` with `NOT VALID` check constraints.
-- **Isolated Operations:** Docker bridge `bale-coffee-net`, postgres on host port `15440`, and non-root `appuser:10001`.
+## Customer flow
+
+`/start` → catalog (paginated, photo cards) → product detail (250g/500g/1kg,
+grind, qty) → cart (inc/dec/remove, live totals) → checkout FSM
+(name → last name → phone → postal → address, each validated, Persian digits
+accepted) → review with «تأیید و ثبت سفارش» / «ویرایش» → card-to-card payment
+instructions (with a one-tap copy-card button) → send photo receipt → admin
+approves/rejects (two-stage, reason for reject) → customer notified.
+
+## Admin flow
+
+Admins (allowlist from `TELEGRAM_ADMIN_IDS`) reach the panel via `/admin`.
+Products CRUD (add, edit fields, activate/deactivate, soft-delete), customers
+list with order counts, order list/detail, order status transitions, and
+payment approve/reject. Every irreversible change appends to `order_events`.
 
 ## Layout
 
 | Path | Purpose |
 |---|---|
-| `app/bot.py` | Entry point, bot/dispatcher factory wiring |
-| `app/config.py` | Pydantic Settings for Bale bot configuration |
-| `app/logging_setup.py` | Formatted logging without credential exposure |
-| `app/health.py` | Async HTTP health server & heartbeat collection |
-| `app/health_probe.py` | Docker container healthcheck probe CLI |
-| `app/handlers/` | aiogram router definitions: `customer.py`, `manager.py`, `errors.py` |
-| `app/db/` | SQLAlchemy 2 async engine, migrations, and declarative models |
-| `tests/` | Unit and integration test suite |
-| `ARCHITECTURE.md` | Complete architectural documentation |
-| `Dockerfile` | Multi-stage non-root container definition |
-| `docker-run.sh` | Idempotent container lifecycle script |
-| `backup.sh` | AES-256-CBC backup and GFS retention management |
+| `app/bot.py` | Entry point, dispatcher wiring |
+| `app/handlers/` | aiogram routers: `customer.py`, `manager.py`, `errors.py` |
+| `app/services/` | Domain + repositories (cart, checkout, purchase, products, catalog, accounts) |
+| `app/keyboards.py` | Inline keyboard builders |
+| `app/validation.py` | Pure Persian-input validators |
+| `app/texts.py` | Centralized Persian strings |
+| `app/db/` | SQLAlchemy 2 async engine + models |
+| `tests/` | pytest suite (124 tests) |
+| `ARCHITECTURE.md` | Architecture notes |
+| `DECISIONS.md` | Engineering decisions |
+| `TEST_REPORT.md` | Test coverage report |
+| `E2E_REPORT.md` | Live E2E checklist (placeholder) |
 
-## Deploy Contract
+## Deploy contract
 
 - Docker image runs **non-root** (`useradd` uid 10001).
-- `docker-run.sh` uses `docker run` + a dedicated project network `bale-coffee-net` — no compose plugin, no `--privileged`, no host-network, no docker-socket mount.
+- `docker-run.sh` uses `docker run` + a project network — no compose plugin,
+  no `--privileged`, no host-network, no docker-socket mount.
 - `.env` is gitignored and never committed; token/card values are never logged.

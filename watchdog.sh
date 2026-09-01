@@ -65,7 +65,7 @@ resolve_telegram_token() {
   fi
   if [ -f .env ]; then
     local tok
-    tok="$(grep -E '^BALE_BOT_TOKEN=' .env 2>/dev/null | cut -d= -f2- | tr -d '"'\'' ' || true)"
+    tok="$(grep -E '^TELEGRAM_BOT_TOKEN=' .env 2>/dev/null | cut -d= -f2- | tr -d '"'\'' ' || true)"
     if [ -n "$tok" ]; then
       echo "$tok"
       return 0

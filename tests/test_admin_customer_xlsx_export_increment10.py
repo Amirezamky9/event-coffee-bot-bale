@@ -5,7 +5,7 @@ Covers:
 - Real .xlsx workbook generation with Persian headers and accurate customer fields:
   user id, names, username, normalized phone, postal code, address, created timestamp,
   order count, last order timestamp, last order status, total spent (aggregate purchase value)
-- Deterministic ordering (User.tg_id DESC) and safe large-dataset behavior
+- Deterministic ordering (User.platform_user_id DESC) and safe large-dataset behavior
 - Empty database behavior (returns valid xlsx with header row and no crash)
 - Spreadsheet formula-injection protection (neutralizes =, +, -, @, \\t, \\r)
 - Server-side admin authorization (fail-closed for non-admins on callback and helper)
@@ -83,7 +83,7 @@ def _buttons(markup) -> list[tuple[str, str]]:
 @pytest.mark.asyncio
 async def test_admin_customers_keyboard_has_export_button():
     """Admin customers keyboard contains the export button."""
-    customers = [{"tg_id": 100, "display_name": "User 100"}]
+    customers = [{"platform_user_id": 100, "display_name": "User 100"}]
     markup = kb.admin_customers_keyboard(customers, page=1, total_pages=1)
     buttons = _buttons(markup)
     cb_datas = [cb for _, cb in buttons]
@@ -97,7 +97,7 @@ async def test_export_customers_xlsx_workbook_structure_and_values(db):
     """Test generating xlsx customer data with accurate Persian columns and aggregations."""
     async with db.session() as session:
         u1 = User(
-            tg_id=1001,
+            platform_user_id=1001,
             username="ali_coffee",
             display_name="علی رضایی",
             first_name="علی",
@@ -107,7 +107,7 @@ async def test_export_customers_xlsx_workbook_structure_and_values(db):
             address="تهران، خیابان آزادی",
         )
         u2 = User(
-            tg_id=1002,
+            platform_user_id=1002,
             username="sara_m",
             display_name="سارا محمدی",
             first_name="سارا",
@@ -166,7 +166,7 @@ async def test_formula_injection_defense(db):
     """Dangerous formula prefixes (=, +, -, @, \\t, \\r) must be sanitized."""
     async with db.session() as session:
         u_malicious = User(
-            tg_id=9999,
+            platform_user_id=9999,
             username="=cmd|' /C calc'!A0",
             display_name="+2+5",
             first_name="@SUM(1,1)",
@@ -217,7 +217,7 @@ async def test_empty_database_xlsx_export(db):
 async def test_export_audit_event_recorded(db):
     """Exporting records an AdminAuditEvent in the database."""
     async with db.session() as session:
-        user = User(tg_id=555, display_name="Regular User")
+        user = User(platform_user_id=555, display_name="Regular User")
         session.add(user)
         await session.commit()
 
@@ -254,7 +254,7 @@ async def test_admin_export_handler_authorization_fail_closed(db):
 async def test_admin_export_handler_success_and_cleanup(db):
     """Admin calling export sends document with correct filename and cleans up."""
     async with db.session() as session:
-        session.add(User(tg_id=1001, display_name="Test Customer", phone="09121111111"))
+        session.add(User(platform_user_id=1001, display_name="Test Customer", phone="09121111111"))
         await session.commit()
 
     call = _Call(data="admin:customers:export", user_id=111)
@@ -286,19 +286,17 @@ async def test_export_normalizes_legacy_and_international_phones(db):
     Formula injection prefixes on phone values must remain neutralized.
     """
     async with db.session() as session:
-        session.add_all(
-            [
-                User(tg_id=1, display_name="User Plus98", phone="+98 912 345 6789"),
-                User(tg_id=2, display_name="User 0098", phone="00989123456788"),
-                User(tg_id=3, display_name="User 98", phone="989123456787"),
-                User(tg_id=4, display_name="User 9xx", phone="9123456786"),
-                User(tg_id=5, display_name="User Persian", phone="۰۹۱۲۳۴۵۶۷۸۵"),
-                User(tg_id=6, display_name="User AlreadyNorm", phone="09123456784"),
-                User(tg_id=7, display_name="User Invalid", phone="unknown-phone"),
-                User(tg_id=8, display_name="User None", phone=None),
-                User(tg_id=9, display_name="User MaliciousPhone", phone="=+989123456781"),
-            ]
-        )
+        session.add_all([
+            User(platform_user_id=1, display_name="User Plus98", phone="+98 912 345 6789"),
+            User(platform_user_id=2, display_name="User 0098", phone="00989123456788"),
+            User(platform_user_id=3, display_name="User 98", phone="989123456787"),
+            User(platform_user_id=4, display_name="User 9xx", phone="9123456786"),
+            User(platform_user_id=5, display_name="User Persian", phone="۰۹۱۲۳۴۵۶۷۸۵"),
+            User(platform_user_id=6, display_name="User AlreadyNorm", phone="09123456784"),
+            User(platform_user_id=7, display_name="User Invalid", phone="unknown-phone"),
+            User(platform_user_id=8, display_name="User None", phone=None),
+            User(platform_user_id=9, display_name="User MaliciousPhone", phone="=+989123456781"),
+        ])
         await session.commit()
 
     async with db.session() as session:
@@ -335,7 +333,7 @@ async def test_admin_export_handler_send_document_failure_is_handled_cleanly(db)
     - No unhandled resource / buffer leak
     """
     async with db.session() as session:
-        session.add(User(tg_id=1001, display_name="Test Customer", phone="09121111111"))
+        session.add(User(platform_user_id=1001, display_name="Test Customer", phone="09121111111"))
         await session.commit()
 
     call = _Call(data="admin:customers:export", user_id=111)
@@ -358,3 +356,4 @@ async def test_admin_export_handler_send_document_failure_is_handled_cleanly(db)
     sent_text = call.message.answer.call_args[0][0]
     assert "خطا" in sent_text
     assert "Telegram network connection timeout" not in sent_text
+

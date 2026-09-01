@@ -24,7 +24,9 @@ class _RecordingBot:
         reply_markup: object = None,
         **kwargs: object,
     ) -> SimpleNamespace:
-        self.sent_messages.append({"chat_id": chat_id, "text": text, "reply_markup": reply_markup})
+        self.sent_messages.append(
+            {"chat_id": chat_id, "text": text, "reply_markup": reply_markup}
+        )
         return SimpleNamespace(message_id=999)
 
 

@@ -6,15 +6,21 @@ from app.services import cart, catalog
 
 
 async def _add(session, user_id, pid, weight="250", qty=1):
-    return await cart.add_or_bump(session, user_id=user_id, product_id=pid, weight=weight, qty=qty)
+    return await cart.add_or_bump(
+        session, user_id=user_id, product_id=pid, weight=weight, qty=qty
+    )
 
 
 async def test_add_bump_same_choice(seeded):
     async with seeded.session() as session:
         products, _, _ = await catalog.public_page(session, 1)
         pid = products[0].id
-        await cart.add_or_bump(session, user_id=1, product_id=pid, weight="250", qty=1)
-        await cart.add_or_bump(session, user_id=1, product_id=pid, weight="250", qty=2)
+        await cart.add_or_bump(
+            session, user_id=1, product_id=pid, weight="250", qty=1
+        )
+        await cart.add_or_bump(
+            session, user_id=1, product_id=pid, weight="250", qty=2
+        )
         items, total = await cart.list_items(session, 1)
     assert len(items) == 1
     assert items[0]["qty"] == 3
@@ -39,7 +45,9 @@ async def test_inc_and_dec(seeded):
     async with seeded.session() as session:
         products, _, _ = await catalog.public_page(session, 1)
         pid = products[0].id
-        item = await cart.add_or_bump(session, user_id=1, product_id=pid, weight="250", qty=1)
+        item = await cart.add_or_bump(
+            session, user_id=1, product_id=pid, weight="250", qty=1
+        )
         await cart.inc(session, item.id, 1)
         await cart.inc(session, item.id, 1)
         items, _ = await cart.list_items(session, 1)
@@ -60,7 +68,9 @@ async def test_dec_does_not_touch_other_users(seeded):
     async with seeded.session() as session:
         products, _, _ = await catalog.public_page(session, 1)
         pid = products[0].id
-        item = await cart.add_or_bump(session, user_id=1, product_id=pid, weight="250", qty=1)
+        item = await cart.add_or_bump(
+            session, user_id=1, product_id=pid, weight="250", qty=1
+        )
         await cart.dec(session, item.id, 999)  # wrong user: no-op
         items, _ = await cart.list_items(session, 1)
         assert len(items) == 1

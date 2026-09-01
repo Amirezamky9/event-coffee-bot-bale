@@ -16,7 +16,9 @@ async def _fill_cart(session, user_id=1, product=None):
     if product is None:
         products, _, _ = await catalog.public_page(session, 1)
         product = products[0]
-    await accounts.upsert_user(session, tg_id=user_id, username="tester", display_name="Test User")
+    await accounts.upsert_user(
+        session, tg_id=user_id, username="tester", display_name="Test User"
+    )
     await cart.add_or_bump(
         session, user_id=user_id, product_id=product.id, weight="250", grind_key="w", qty=2
     )
@@ -44,7 +46,9 @@ async def test_commit_order_writes_order_items_clears_cart(seeded):
         assert stored.shipping["phone"] == "09123456789"
         assert stored.shipping["address"].startswith("خیابان آزادی")
 
-        item_rows = await session.scalars(select(OrderItem).where(OrderItem.order_id == order_id))
+        item_rows = await session.scalars(
+            select(OrderItem).where(OrderItem.order_id == order_id)
+        )
         items = item_rows.all()
         assert len(items) == 1
         assert items[0].name == product.name
@@ -237,7 +241,10 @@ async def test_checkout_inactive_product_raises_and_preserves_cart(seeded):
         assert await session.scalar(select(func.count(OrderItem.id))) == 0
         assert await session.scalar(select(func.count(OrderEvent.id))) == 0
         assert (
-            await session.scalar(select(func.count(CartItem.id)).where(CartItem.user_id == 1)) == 1
+            await session.scalar(
+                select(func.count(CartItem.id)).where(CartItem.user_id == 1)
+            )
+            == 1
         )
 
 
@@ -245,7 +252,9 @@ async def test_checkout_missing_product_raises_and_preserves_cart(seeded):
     """When an orphaned cart item refers to a non-existent product, checkout raises
     ProductUnavailableError, creates no order/items/events, and preserves cart."""
     async with seeded.session() as session:
-        await accounts.upsert_user(session, tg_id=1, username="tester", display_name="Test User")
+        await accounts.upsert_user(
+            session, tg_id=1, username="tester", display_name="Test User"
+        )
         # Insert raw cart item with non-existent product_id (99999)
         # SQLite does not enforce foreign keys unless PRAGMA foreign_keys = ON
         item = CartItem(
@@ -274,7 +283,10 @@ async def test_checkout_missing_product_raises_and_preserves_cart(seeded):
         assert await session.scalar(select(func.count(OrderItem.id))) == 0
         assert await session.scalar(select(func.count(OrderEvent.id))) == 0
         assert (
-            await session.scalar(select(func.count(CartItem.id)).where(CartItem.user_id == 1)) == 1
+            await session.scalar(
+                select(func.count(CartItem.id)).where(CartItem.user_id == 1)
+            )
+            == 1
         )
 
 
@@ -290,7 +302,9 @@ async def test_checkout_mixed_active_and_inactive_products_rejected_atomically(
         p_inactive.active = False
         await session.commit()
 
-        await accounts.upsert_user(session, tg_id=1, username="tester", display_name="Test User")
+        await accounts.upsert_user(
+            session, tg_id=1, username="tester", display_name="Test User"
+        )
         await cart.add_or_bump(
             session,
             user_id=1,
@@ -325,7 +339,10 @@ async def test_checkout_mixed_active_and_inactive_products_rejected_atomically(
         assert await session.scalar(select(func.count(OrderEvent.id))) == 0
         # Both cart items still present
         assert (
-            await session.scalar(select(func.count(CartItem.id)).where(CartItem.user_id == 1)) == 2
+            await session.scalar(
+                select(func.count(CartItem.id)).where(CartItem.user_id == 1)
+            )
+            == 2
         )
 
 
@@ -339,8 +356,12 @@ async def test_checkout_user_isolation_with_inactive_rejection(seeded):
         p1.active = False
         await session.commit()
 
-        await accounts.upsert_user(session, tg_id=1, username="u1", display_name="User 1")
-        await accounts.upsert_user(session, tg_id=2, username="u2", display_name="User 2")
+        await accounts.upsert_user(
+            session, tg_id=1, username="u1", display_name="User 1"
+        )
+        await accounts.upsert_user(
+            session, tg_id=2, username="u2", display_name="User 2"
+        )
         # User 1 cart has inactive p1
         await cart.add_or_bump(
             session, user_id=1, product_id=p1.id, weight="250", grind_key="w", qty=1
@@ -379,9 +400,15 @@ async def test_checkout_user_isolation_with_inactive_rejection(seeded):
 
         # User 1 cart preserved, User 2 cart cleared
         assert (
-            await session.scalar(select(func.count(CartItem.id)).where(CartItem.user_id == 1)) == 1
+            await session.scalar(
+                select(func.count(CartItem.id)).where(CartItem.user_id == 1)
+            )
+            == 1
         )
         assert (
-            await session.scalar(select(func.count(CartItem.id)).where(CartItem.user_id == 2)) == 0
+            await session.scalar(
+                select(func.count(CartItem.id)).where(CartItem.user_id == 2)
+            )
+            == 0
         )
         assert await session.scalar(select(func.count(Order.id))) == 1

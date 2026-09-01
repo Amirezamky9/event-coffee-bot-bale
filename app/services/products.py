@@ -15,7 +15,9 @@ ADMIN_PAGE_SIZE = 8  # keep within Telegram's 8-row inline-keyboard budget
 
 async def list_all(session: AsyncSession) -> list[Product]:
     rows = (
-        await session.execute(select(Product).order_by(Product.sort_order, Product.id))
+        await session.execute(
+            select(Product).order_by(Product.sort_order, Product.id)
+        )
     ).scalars()
     return list(rows)
 
@@ -29,17 +31,13 @@ async def list_paged(
     total_pages = max(1, math.ceil(total / page_size)) if total else 1
     page = max(1, min(page, total_pages))
     objs = (
-        (
-            await session.execute(
-                select(Product)
-                .order_by(Product.sort_order, Product.id)
-                .offset((page - 1) * page_size)
-                .limit(page_size)
-            )
+        await session.execute(
+            select(Product)
+            .order_by(Product.sort_order, Product.id)
+            .offset((page - 1) * page_size)
+            .limit(page_size)
         )
-        .scalars()
-        .all()
-    )
+    ).scalars().all()
     return list(objs), page, total_pages
 
 
@@ -61,7 +59,10 @@ async def create(
     grind: bool = False,
     image_url: str | None = None,
 ) -> Product:
-    markups_dict = {str(k): int(v) for k, v in (package_markups or {}).items()}
+    markups_dict = {
+        str(k): int(v)
+        for k, v in (package_markups or {}).items()
+    }
     product = Product(
         name=name,
         description=description,

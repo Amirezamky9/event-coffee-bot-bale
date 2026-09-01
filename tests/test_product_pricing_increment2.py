@@ -77,8 +77,8 @@ class _FakeSettings:
     admin_ids = {111, 222}
     admin_contact_label = "@adminfoo"
 
-    def is_admin(self, tg_id: int) -> bool:
-        return tg_id in self.admin_ids
+    def is_admin(self, user_id: int) -> bool:
+        return user_id in self.admin_ids
 
 
 @pytest.fixture(autouse=True)

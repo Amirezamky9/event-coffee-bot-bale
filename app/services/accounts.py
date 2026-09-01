@@ -46,7 +46,7 @@ async def upsert_user(
     """Insert the user on first contact, else refresh display fields."""
     user = await session.get(User, tg_id)
     if user is None:
-        user = User(tg_id=tg_id, username=username, display_name=display_name)
+        user = User(platform_user_id=tg_id, username=username, display_name=display_name)
         session.add(user)
     else:
         if username is not None:
@@ -104,16 +104,16 @@ async def search_customers_paged(
         ]
         criteria.extend(_like(User.phone, p) for p in _phone_search_terms(term))
         if term.isdigit():
-            criteria.append(_like(func.cast(User.tg_id, String), term))
+            criteria.append(_like(func.cast(User.platform_user_id, String), term))
         filters.append(or_(*criteria))
 
-    count_total = await session.scalar(select(func.count(User.tg_id)).where(*filters))
+    count_total = await session.scalar(select(func.count(User.platform_user_id)).where(*filters))
     total = int(count_total or 0)
     total_pages = max(1, math.ceil(total / page_size)) if total else 1
     page = max(1, min(page, total_pages))
     rows = await session.execute(
         select(
-            User.tg_id,
+            User.platform_user_id,
             User.username,
             User.display_name,
             User.first_name,
@@ -121,16 +121,16 @@ async def search_customers_paged(
             User.phone,
             func.count(Order.id),
         )
-        .outerjoin(Order, Order.user_id == User.tg_id)
+        .outerjoin(Order, Order.user_id == User.platform_user_id)
         .where(*filters)
-        .group_by(User.tg_id)
-        .order_by(User.tg_id.desc())
+        .group_by(User.platform_user_id)
+        .order_by(User.platform_user_id.desc())
         .offset((page - 1) * page_size)
         .limit(page_size)
     )
     return [
         {
-            "tg_id": tg_id,
+            "platform_user_id": tg_id,
             "username": username,
             "display_name": display_name,
             "first_name": first_name,
@@ -146,21 +146,21 @@ async def list_customers_paged(
     session: AsyncSession, page: int, page_size: int = CUSTOMERS_PAGE_SIZE
 ) -> tuple[list[dict[str, Any]], int, int]:
     """All users with their order counts, newest-first, one page at a time."""
-    count_total = await session.scalar(select(func.count(User.tg_id)))
+    count_total = await session.scalar(select(func.count(User.platform_user_id)))
     total = int(count_total or 0)
     total_pages = max(1, math.ceil(total / page_size)) if total else 1
     page = max(1, min(page, total_pages))
     rows = await session.execute(
-        select(User.tg_id, User.username, User.display_name, User.phone, func.count(Order.id))
-        .outerjoin(Order, Order.user_id == User.tg_id)
-        .group_by(User.tg_id)
-        .order_by(User.tg_id.desc())
+        select(User.platform_user_id, User.username, User.display_name, User.phone, func.count(Order.id))
+        .outerjoin(Order, Order.user_id == User.platform_user_id)
+        .group_by(User.platform_user_id)
+        .order_by(User.platform_user_id.desc())
         .offset((page - 1) * page_size)
         .limit(page_size)
     )
     return [
         {
-            "tg_id": tg_id,
+            "platform_user_id": tg_id,
             "username": username,
             "display_name": display_name,
             "phone": phone,
@@ -215,7 +215,7 @@ async def export_customers_xlsx(session: AsyncSession, *, admin_tg_id: int) -> b
     Includes user ID, names, username, phone, postal code, address, created timestamp,
     order count, last order timestamp, last order status, and total spent.
 
-    Ordered deterministically by User.tg_id DESC.
+    Ordered deterministically by User.platform_user_id DESC.
     """
     # 1. Audit event logging
     audit = AdminAuditEvent(
@@ -256,12 +256,12 @@ async def export_customers_xlsx(session: AsyncSession, *, admin_tg_id: int) -> b
             last_orders.c.created_at,
             last_orders.c.status,
         )
-        .outerjoin(order_totals, User.tg_id == order_totals.c.user_id)
+        .outerjoin(order_totals, User.platform_user_id == order_totals.c.user_id)
         .outerjoin(
             last_orders,
-            (User.tg_id == last_orders.c.user_id) & (last_orders.c.rn == 1),
+            (User.platform_user_id == last_orders.c.user_id) & (last_orders.c.rn == 1),
         )
-        .order_by(User.tg_id.desc())
+        .order_by(User.platform_user_id.desc())
     )
 
     results = (await session.execute(stmt)).all()
@@ -305,7 +305,7 @@ async def export_customers_xlsx(session: AsyncSession, *, admin_tg_id: int) -> b
         )
 
         row = [
-            user.tg_id,
+            user.platform_user_id,
             _sanitize_cell_text(f"@{user.username}" if user.username else ""),
             _sanitize_cell_text(user.display_name),
             _sanitize_cell_text(user.first_name),

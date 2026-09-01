@@ -1,54 +1,33 @@
-# Python artifacts
+# secrets — never commit
+.env
+
+# python
 __pycache__/
 *.py[cod]
-*$py.class
-*.so
-.Python
-build/
-develop-eggs/
-dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
-share/python-wheels/
-*.egg-info/
-.installed.cfg
-*.egg
-MANIFEST
-
-# Virtual environments
 .venv/
-venv/
-ENV/
-env/
+*.egg-info/
 
-# Testing & Quality
-.pytest_cache/
-.coverage
-htmlcov/
-.mypy_cache/
+# tooling caches
 .ruff_cache/
+.mypy_cache/
+.pytest_cache/
+.mypy_out.txt
 
-# Environment and secrets
-.env
-.env.*
-!.env.example
-*.key
-*.pem
-*.secret
-runtime.env
+# local build / reports that are generated per-run
+result-v2.err
+result-v2.json
 
-# Backups & Data
-backups/
-*.dump
-*.sql
-*.tar.gz
+# database backups (keep the dir, never the dumps, encs or manifests)
+backups/*.dump
+backups/*.dump.enc
+backups/*.manifest.json
 
-# Evidence & Logs
-*.log
+# claude task files + run logs — never push
+TASK_*.md
+result-v2*.json
+result-v2*.err
+
+# untrusted generated evidence / runtime artifacts
+.supervisor-evidence/
+shared/
+

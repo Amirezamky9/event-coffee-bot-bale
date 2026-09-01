@@ -75,8 +75,8 @@ class _FakeSettings:
     admin_ids = {111, 222}
     admin_contact_label = "@adminfoo"
 
-    def is_admin(self, tg_id: int) -> bool:
-        return tg_id in self.admin_ids
+    def is_admin(self, user_id: int) -> bool:
+        return user_id in self.admin_ids
 
 
 @pytest.fixture(autouse=True)
@@ -342,3 +342,4 @@ def test_package_markup_edge_cases_and_zero_percent():
         package_markups=None,
     )
     assert p_none.get_markup(250) == 0
+

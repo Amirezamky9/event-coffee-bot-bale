@@ -100,7 +100,9 @@ async def edit_caption(
     await safe_answer(call)
 
 
-async def edit_markup(call: CallbackQuery, kb: InlineKeyboardMarkup | None = None) -> None:
+async def edit_markup(
+    call: CallbackQuery, kb: InlineKeyboardMarkup | None = None
+) -> None:
     msg = _editable(call)
     if msg is None:
         await safe_answer(call)

@@ -3,27 +3,17 @@
 from __future__ import annotations
 
 import pytest
-import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.engine import SessionManager
 from app.services import products
 
 
-@pytest_asyncio.fixture
-async def db_session(db: SessionManager) -> AsyncSession:
-    """Open a session for model-level tests."""
+@pytest.fixture
+async def db_session(db) -> AsyncSession:  # type: ignore[no-untyped-def]
+    """Provide a raw AsyncSession for direct model tests."""
     async with db.session() as session:
         yield session
-
-
-@pytest_asyncio.fixture
-async def in_memory_db() -> SessionManager:
-    """Compatibility alias for the original baseline fixture."""
-    manager = SessionManager("sqlite+aiosqlite:///:memory:")
-    await manager.initdb()
-    yield manager
-    await manager.close()
 
 
 @pytest.fixture
