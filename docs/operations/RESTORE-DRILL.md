@@ -9,7 +9,7 @@
 ## 1. Safety & Blast Radius Guarantees
 
 1. **Ephemeral Resources Only:** Every drill runs inside an ephemeral, uniquely-tagged PostgreSQL container (`evcoffee-drill-db-<uuid>`) connected to an isolated bridge network (`evcoffee-drill-net-<uuid>`).
-2. **Production Volume Protection:** The production volume `evcoffee-v2-pgdata` is NEVER mounted, read, or modified by the restore drill script.
+2. **Production Volume Protection:** The Bale production volume `evcoffee-bale-pgdata` is NEVER mounted, read, or modified by the restore drill script.
 3. **No Telegram Poller Execution:** The drill verifies only the database storage layer. It never launches a bot poller with production credentials, avoiding Telegram HTTP 409 poller conflicts.
 4. **Guaranteed Cleanup:** The script registers a POSIX shell `trap` ensuring that temporary containers, networks, volumes, and decrypted dump files are unconditionally removed upon script exit (whether successful, failed, or interrupted).
 

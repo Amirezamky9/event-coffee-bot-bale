@@ -27,8 +27,8 @@ if [ "$APP_ENV" = "production" ] && [ -z "${POSTGRES_PASSWORD:-}" ]; then
   echo "ERROR: POSTGRES_PASSWORD must be set when APP_ENV=production" >&2
   exit 1
 fi
-DB_NAME="${EVCOFFEE_DB_NAME:-evcoffee-v2-db}"
-BOT_NAME="${EVCOFFEE_BOT_NAME:-evcoffee-v2-bot}"
+DB_NAME="${EVCOFFEE_DB_NAME:-evcoffee-bale-db}"
+BOT_NAME="${EVCOFFEE_BOT_NAME:-evcoffee-bale-bot}"
 PGUSER="${EVCOFFEE_PGUSER:-event}"
 PGPASSWORD="${POSTGRES_PASSWORD:-event_dev_pw}"
 DB="${EVCOFFEE_PGDATABASE:-event}"
@@ -326,7 +326,7 @@ except Exception as e:
     # Metadata & Git commit
     git_sha="$(git rev-parse HEAD 2>/dev/null || echo "unknown")"
     db_image_digest="$(docker inspect --format='{{index .RepoDigests 0}}' "$DB_NAME" 2>/dev/null || echo "unknown")"
-    bot_image_digest="$(docker inspect --format='{{index .RepoDigests 0}}' "$BOT_NAME" 2>/dev/null || docker inspect --format='{{index .RepoDigests 0}}' "evcoffee-v2-bot:latest" 2>/dev/null || echo "unknown")"
+    bot_image_digest="$(docker inspect --format='{{index .RepoDigests 0}}' "$BOT_NAME" 2>/dev/null || echo "unknown")"
     utc_now="$(iso_timestamp_utc)"
 
     # Write secret-free atomic manifest using safe env serialization

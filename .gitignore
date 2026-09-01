@@ -31,3 +31,4 @@ result-v2*.err
 .supervisor-evidence/
 shared/
 
+.claude/

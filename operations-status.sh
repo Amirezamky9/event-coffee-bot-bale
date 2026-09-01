@@ -21,12 +21,17 @@ SCHEDULER_OWNER_DECISION_FILE="${SCHEDULER_OWNER_DECISION_FILE:-/opt/data/event-
 SYSTEMD_USER_DIR="${HOME}/.config/systemd/user"
 
 echo "=========================================================="
-echo "   EVENT Coffee Telegram Store (v2) Operations Status"
+echo "   EVENT Coffee Bale Store Operations Status"
+
+echo "Bale stack is managed by ./docker-run-bale.sh; local Bale operational helpers are used here."
 echo "=========================================================="
 
 # 1. Stack Status
 echo -e "\n[1] Docker Stack Status:"
-./docker-run.sh check || echo "Docker check failed"
+./docker-run-bale.sh status || echo "Docker check failed"
+
+# Non-Bale platform scripts in this repository are intentionally out of scope.
+# This status path never invokes them.
 
 # 2. Backup Status
 echo -e "\n[2] Local Backup & Manifest Status:"
@@ -47,8 +52,8 @@ if [ -f "$SCHEDULER_OWNER_DECISION_FILE" ] || [ "${SCHEDULER_OWNER_DECISION:-0}"
   echo "Status: NOT_INSTALLED_BY_OWNER_DECISION (Deferred to target server; see ${SCHEDULER_OWNER_DECISION_FILE})"
 elif command -v systemctl >/dev/null 2>&1 && (systemctl --user is-active --quiet evcoffee-watchdog.timer 2>/dev/null || [ -f "${SYSTEMD_USER_DIR}/evcoffee-watchdog.timer" ]); then
   echo "Status: SCHEDULER_INSTALLED (systemd user timers active/configured)"
-elif [ -f "/etc/cron.d/evcoffee-v2-operations" ]; then
-  echo "Status: SCHEDULER_INSTALLED (/etc/cron.d/evcoffee-v2-operations present)"
+elif [ -f "/etc/cron.d/evcoffee-bale-operations" ]; then
+  echo "Status: SCHEDULER_INSTALLED (/etc/cron.d/evcoffee-bale-operations present)"
 elif command -v crontab >/dev/null 2>&1 && crontab -l 2>/dev/null | grep -q "$CRON_MARKER_START"; then
   echo "Status: SCHEDULER_INSTALLED (User crontab marker block active)"
 else

@@ -23,16 +23,16 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 PROJECT_DIR="$(pwd)"
-OPERATIONS_STATE_DIR="${OPERATIONS_STATE_DIR:-${HOME}/.local/state/evcoffee-v2-operations}"
+OPERATIONS_STATE_DIR="${OPERATIONS_STATE_DIR:-${HOME}/.local/state/evcoffee-bale-operations}"
 SYSTEMD_USER_DIR="${SYSTEMD_USER_DIR:-${HOME}/.config/systemd/user}"
-CRON_D_TARGET="${CRON_D_TARGET:-/etc/cron.d/evcoffee-v2-operations}"
+CRON_D_TARGET="${CRON_D_TARGET:-/etc/cron.d/evcoffee-bale-operations}"
 CRON_MARKER_START="# >>> EVCOFFEE-OPERATIONS-START >>>"
 CRON_MARKER_END="# <<< EVCOFFEE-OPERATIONS-END <<<"
 BACKUP_KEY_FILE="${BACKUP_KEY_FILE:-/opt/data/keys/backup.key}"
 GDRIVE_TOKEN_FILE="${GDRIVE_TOKEN_FILE:-/opt/data/google_token.json}"
 GDRIVE_CLIENT_SECRET_FILE="${GDRIVE_CLIENT_SECRET_FILE:-/opt/data/google_client_secret.json}"
-DB_NAME="${EVCOFFEE_DB_NAME:-evcoffee-v2-db}"
-BOT_NAME="${EVCOFFEE_BOT_NAME:-evcoffee-v2-bot}"
+DB_NAME="${EVCOFFEE_DB_NAME:-evcoffee-bale-db}"
+BOT_NAME="${EVCOFFEE_BOT_NAME:-evcoffee-bale-bot}"
 
 OWNED_SYSTEMD_UNITS=(
   "evcoffee-watchdog.service"
@@ -150,7 +150,7 @@ preflight_check() {
   local failed=0
 
   # 1. Check project operational scripts and executable bits
-  for f in watchdog.sh backup.sh restore-drill.sh docker-run.sh; do
+  for f in watchdog.sh backup.sh restore-drill.sh docker-run-bale.sh; do
     if [ ! -f "$PROJECT_DIR/$f" ]; then
       echo "ERROR: Missing required operational script: $PROJECT_DIR/$f" >&2
       failed=1
@@ -279,8 +279,8 @@ preflight_check() {
 
 generate_crond_content() {
   cat <<EOF
-# /etc/cron.d/evcoffee-v2-operations
-# Automated scheduled operations for EVENT Coffee Telegram Store (v2)
+# /etc/cron.d/evcoffee-bale-operations
+# Automated scheduled operations for EVENT Coffee Bale Store
 SHELL=/bin/bash
 PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
 
@@ -298,7 +298,7 @@ EOF
 generate_user_crontab_block() {
   cat <<EOF
 ${CRON_MARKER_START}
-# Automated scheduled operations for EVENT Coffee Telegram Store (v2)
+# Automated scheduled operations for EVENT Coffee Bale Store
 */2 * * * * cd ${PROJECT_DIR} && ./watchdog.sh >/dev/null 2>&1
 0 3 * * * cd ${PROJECT_DIR} && ./backup.sh dump >/dev/null 2>&1
 0 4 1 * * cd ${PROJECT_DIR} && ./restore-drill.sh run >/dev/null 2>&1

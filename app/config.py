@@ -35,6 +35,7 @@ class Settings(BaseSettings):
 
     bale_bot_token: str = ""
     bale_provider_token: str = ""
+    bale_payment_sandbox: bool = False
     bale_admin_ids: str = ""
     bale_admin_candidate_ids: str = ""
 

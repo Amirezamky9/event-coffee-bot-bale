@@ -13,7 +13,7 @@
 #   3: EXECUTION / Lock error (lock contention, missing required tools)
 #
 # Alert Routing:
-#   Primary Admin ID: 7248312557 (Telegram Bot API)
+#   Bale operations use only the local health state; external alerting is out of scope.
 #   Secondary Route:  SECONDARY_ALERT_PENDING
 
 set -euo pipefail
@@ -22,8 +22,8 @@ cd "$(dirname "$0")"
 
 DOCKER="${DOCKER:-docker}"
 CURL="${CURL:-curl}"
-BOT_NAME="${EVCOFFEE_BOT_NAME:-evcoffee-v2-bot}"
-DB_NAME="${EVCOFFEE_DB_NAME:-evcoffee-v2-db}"
+BOT_NAME="${EVCOFFEE_BOT_NAME:-evcoffee-bale-bot}"
+DB_NAME="${EVCOFFEE_DB_NAME:-evcoffee-bale-db}"
 PGUSER="${EVCOFFEE_PGUSER:-event}"
 PGPASSWORD="${POSTGRES_PASSWORD:-event_dev_pw}"
 DB="${EVCOFFEE_PGDATABASE:-event}"
@@ -38,8 +38,9 @@ WATCHDOG_BACKUP_MAX_AGE_HOURS="${WATCHDOG_BACKUP_MAX_AGE_HOURS:-26}"
 WATCHDOG_DRILL_MAX_AGE_DAYS="${WATCHDOG_DRILL_MAX_AGE_DAYS:-35}"
 WATCHDOG_COOLDOWN_MINUTES="${WATCHDOG_COOLDOWN_MINUTES:-60}"
 WATCHDOG_RECOVERY_SUCCESS_COUNT="${WATCHDOG_RECOVERY_SUCCESS_COUNT:-1}"
-WATCHDOG_ALERT_ADMIN_ID="${WATCHDOG_ALERT_ADMIN_ID:-7248312557}"
-WATCHDOG_TELEGRAM_TOKEN="${WATCHDOG_TELEGRAM_TOKEN:-}"
+BALE_ALERT_ADMIN_ID="${BALE_ALERT_ADMIN_ID:-7248312557}"
+BALE_ALERT_TOKEN="${BALE_ALERT_TOKEN:-}"
+BALE_API_BASE="${BALE_API_BASE:-https://tapi.bale.ai}"
 RESTORE_DRILL_RECEIPT_FILE="${RESTORE_DRILL_RECEIPT_FILE:-/opt/data/monitoring/restore_drill.json}"
 
 command -v "$DOCKER" >/dev/null 2>&1 || { echo "ERROR: docker not found: $DOCKER" >&2; exit 3; }
@@ -58,20 +59,13 @@ acquire_lock() {
   fi
 }
 
-resolve_telegram_token() {
-  if [ -n "$WATCHDOG_TELEGRAM_TOKEN" ]; then
-    echo "$WATCHDOG_TELEGRAM_TOKEN"
-    return 0
-  fi
-  if [ -f .env ]; then
-    local tok
-    tok="$(grep -E '^TELEGRAM_BOT_TOKEN=' .env 2>/dev/null | cut -d= -f2- | tr -d '"'\'' ' || true)"
-    if [ -n "$tok" ]; then
-      echo "$tok"
-      return 0
-    fi
-  fi
-  return 1
+# Local-only alert logging; no external transport until a Bale alert endpoint is provisioned.
+send_alert() {
+  local message="$1"
+  local alert_log="${WATCHDOG_ALERT_LOG:-/var/log/evcoffee-bale-watchdog-alerts.log}"
+  echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] ALERT: $message" >> "$alert_log" 2>/dev/null || true
+  echo "ALERT: $message" >&2
+  return 0
 }
 
 # Check disk space
@@ -132,39 +126,6 @@ except Exception:
 " 2>/dev/null || echo "{}"
   else
     echo "{}"
-  fi
-}
-
-send_telegram_alert() {
-  local message="$1"
-  local token
-  token="$(resolve_telegram_token || true)"
-  if [ -z "$token" ]; then
-    echo "WARNING: Telegram alert skipped (no token configured)" >&2
-    return 1
-  fi
-
-  if ! command -v "$CURL" >/dev/null 2>&1; then
-    echo "WARNING: curl not found, cannot send alert" >&2
-    return 1
-  fi
-
-  local api_url="https://api.telegram.org/bot${token}/sendMessage"
-  local resp
-  resp="$("$CURL" -s -S -X POST "$api_url" \
-    --connect-timeout 5 \
-    --max-time 10 \
-    -d "chat_id=${WATCHDOG_ALERT_ADMIN_ID}" \
-    -d "text=${message}" 2>&1 || true)"
-
-  if echo "$resp" | grep -q '"ok":true'; then
-    return 0
-  elif echo "$resp" | grep -q '409'; then
-    echo "WARNING: Telegram alert received 409 conflict (TELEGRAM_CONFLICT_409)" >&2
-    return 2
-  else
-    echo "WARNING: Telegram alert delivery failed: $resp" >&2
-    return 1
   fi
 }
 
@@ -472,7 +433,7 @@ with open('$tmp_state', 'w') as f:
       grp="$(echo "$eval_result" | python3 -c "import json, sys; print(json.load(sys.stdin).get('outage_group') or 'NONE')")"
       msg="[EVCOFFEE WATCHDOG ALERT] Status: $overall_status. Failed: [${fails}]. Warnings: [${warns}]. Outage Group: ${grp}. Timestamp: $utc_now"
     fi
-    send_telegram_alert "$msg" || true
+    send_alert "$msg" || true
   fi
 
   echo "Watchdog status: $overall_status (exit code $exit_code)"

@@ -11,7 +11,7 @@
 #
 # Safety Guarantees:
 #   - Runs only in isolated, uniquely named ephemeral container (evcoffee-drill-db-*)
-#   - Never touches production volume (evcoffee-v2-pgdata) or production network
+#   - Never touches production volume (evcoffee-bale-pgdata) or production network
 #   - Never executes secondary bot poller
 #   - Full cleanup of container, network, volume, and plaintext dump on exit via trap
 

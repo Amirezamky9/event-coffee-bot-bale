@@ -104,6 +104,7 @@ async def test_native_choice_sends_invoice_and_stores_payload(seeded, monkeypatc
         "get_settings",
         lambda: SimpleNamespace(
             bale_provider_token="TEST:provider",
+            bale_payment_sandbox=True,
             card_number="",
             card_holder="",
             admin_contact_label="",
@@ -140,6 +141,7 @@ async def test_c2c_choice_resets_prior_native_binding(seeded, monkeypatch) -> No
         "get_settings",
         lambda: SimpleNamespace(
             bale_provider_token="TEST:provider",
+            bale_payment_sandbox=True,
             card_number="",
             card_holder="",
             admin_contact_label="",
@@ -169,6 +171,32 @@ async def test_c2c_choice_resets_prior_native_binding(seeded, monkeypatch) -> No
 
 
 @pytest.mark.asyncio
+async def test_native_choice_fails_closed_when_sandbox_is_not_explicit(seeded, monkeypatch) -> None:
+    order = await _order(seeded)
+    bot = _Bot()
+    state = _State()
+    monkeypatch.setattr(
+        customer,
+        "get_settings",
+        lambda: SimpleNamespace(
+            bale_provider_token="TEST:provider",
+            bale_payment_sandbox=False,
+            card_number="",
+            card_holder="",
+            admin_contact_label="",
+        ),
+    )
+
+    await customer.payment_native(
+        _Call(order.user_id, bot),
+        state,
+        seeded,
+        gateway=bale_payment.SandboxBalePaymentGateway({}),
+    )
+
+    assert bot.invoices == []
+
+
 async def test_native_choice_fails_closed_without_provider_or_gateway(seeded, monkeypatch) -> None:
     order = await _order(seeded)
     bot = _Bot()
@@ -178,6 +206,7 @@ async def test_native_choice_fails_closed_without_provider_or_gateway(seeded, mo
         "get_settings",
         lambda: SimpleNamespace(
             bale_provider_token="",
+            bale_payment_sandbox=False,
             card_number="",
             card_holder="",
             admin_contact_label="",
@@ -238,7 +267,13 @@ async def test_pre_checkout_rejects_tampering_and_non_native_order(seeded, monke
 
 
 @pytest.mark.asyncio
-async def test_successful_payment_inquires_settles_once(seeded) -> None:
+async def test_successful_payment_inquires_settles_once(seeded, monkeypatch) -> None:
+    monkeypatch.setattr(
+        customer,
+        "get_settings",
+        lambda: SimpleNamespace(bale_payment_sandbox=True),
+    )
+
     order = await _order(seeded)
     payload = bale_payment.build_invoice_payload(order.id, order.user_id, "fixednonce")
     async with seeded.session() as session:

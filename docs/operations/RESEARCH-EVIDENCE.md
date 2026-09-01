@@ -64,5 +64,5 @@ To prevent false confidence and ensure transparency across operations tooling:
 
 - **Zero PII & Secrets:** No Telegram tokens, database passwords, customer names, phone numbers, postal addresses, or payment receipt photos in logs, manifests, watchdog alerts, or telemetry.
 - **Single Poller Rule:** Exactly one long poller instance per Telegram bot token. Restore drills must never spin up a bot poller with production credentials.
-- **Volume Protection:** `evcoffee-v2-pgdata` is production-critical and must never be mounted by drill containers or deleted by automated scripts.
+- **Volume Protection:** `evcoffee-bale-pgdata` is production-critical and must never be mounted by drill containers or deleted by automated scripts.
 - **Locking & Concurrency:** All backup, watchdog, and restore scripts acquire non-blocking file locks (`flock`) to prevent concurrent execution races.

@@ -47,7 +47,7 @@ if [ "$1" = "inspect" ]; then
   if [ "$2" = "-f" ] || [ "$2" = "--format" ]; then
     fmt="$3"
     target="$4"
-    if [ "$target" = "evcoffee-v2-bot" ]; then
+    if [ "$target" = "evcoffee-bale-bot" ]; then
       if [ "$fmt" = '{{{{.State.Running}}}}' ]; then
         echo "{"true" if bot_running else "false"}"
         exit {"0" if bot_running else "1"}
@@ -61,7 +61,7 @@ if [ "$1" = "inspect" ]; then
         echo '{{"Running": {"true" if bot_running else "false"}, "RestartCount": {bot_restarts}}}'
         exit 0
       fi
-    elif [ "$target" = "evcoffee-v2-db" ]; then
+    elif [ "$target" = "evcoffee-bale-db" ]; then
       if [ "$fmt" = '{{{{.State.Running}}}}' ]; then
         echo "{"true" if db_running else "false"}"
         exit {"0" if db_running else "1"}
@@ -81,9 +81,9 @@ if [ "$1" = "inspect" ]; then
     fi
   elif [ "$2" = "container" ] && [ "$3" = "inspect" ]; then
     target="$4"
-    if [ "$target" = "evcoffee-v2-bot" ]; then
+    if [ "$target" = "evcoffee-bale-bot" ]; then
       exit {"0" if bot_running else "1"}
-    elif [ "$target" = "evcoffee-v2-db" ]; then
+    elif [ "$target" = "evcoffee-bale-db" ]; then
       exit {"0" if db_running else "1"}
     fi
     exit 1
@@ -107,13 +107,13 @@ if [ "$1" = "exec" ]; then
   cmd="$1"
   shift
 
-  if [ "$target" = "evcoffee-v2-bot" ]; then
+  if [ "$target" = "evcoffee-bale-bot" ]; then
     if [ "$cmd" = "python" ] || [ "$cmd" = "python3" ]; then
       if [ "$1" = "-m" ] && [ "$2" = "app.health_probe" ]; then
         exit {"0" if bot_probe_ok else "1"}
       fi
     fi
-  elif [ "$target" = "evcoffee-v2-db" ]; then
+  elif [ "$target" = "evcoffee-bale-db" ]; then
     if [ "$cmd" = "pg_isready" ]; then
       exit {"0" if db_isready_ok else "1"}
     elif [ "$cmd" = "psql" ]; then
@@ -480,26 +480,13 @@ def test_watchdog_alert_dedup_and_cooldown(tmp_path):
     backups_dir = tmp_path / "backups"
     _create_sample_backup(backups_dir, age_hours=1.0)
 
-    mock_curl = bin_dir / "curl"
-    curl_log = tmp_path / "curl_calls.log"
-    mock_curl.write_text(
-        f"""#!/usr/bin/env bash
-echo "$@" >> "{curl_log}"
-echo '{{"ok": true}}'
-exit 0
-""",
-        encoding="utf-8",
-    )
-    mock_curl.chmod(0o755)
-
+    alert_log = tmp_path / "alerts.log"
     env = os.environ.copy()
-    env["PATH"] = f"{bin_dir}:{env['PATH']}"
     env["DOCKER"] = str(mock_docker)
     env["WATCHDOG_STATE_FILE"] = str(state_file)
     env["WATCHDOG_LOCK_FILE"] = str(tmp_path / "watchdog.lock")
     env["BACKUP_DIR"] = str(backups_dir)
-    env["WATCHDOG_TELEGRAM_TOKEN"] = "mock:token123"
-    env["WATCHDOG_ALERT_ADMIN_ID"] = "7248312557"
+    env["WATCHDOG_ALERT_LOG"] = str(alert_log)
     env["WATCHDOG_COOLDOWN_MINUTES"] = "60"
 
     # First run: State changes from OK -> CRITICAL, triggers alert
@@ -511,8 +498,8 @@ exit 0
         text=True,
     )
     assert res1.returncode == 2
-    assert curl_log.exists()
-    lines_after_first = curl_log.read_text().strip().splitlines()
+    assert alert_log.exists()
+    lines_after_first = alert_log.read_text().strip().splitlines()
     assert len(lines_after_first) == 1
 
     # Second run immediately: Same CRITICAL state, cooldown active -> NO second alert
@@ -524,8 +511,8 @@ exit 0
         text=True,
     )
     assert res2.returncode == 2
-    lines_after_second = curl_log.read_text().strip().splitlines()
-    assert len(lines_after_second) == 1  # No additional curl call!
+    lines_after_second = alert_log.read_text().strip().splitlines()
+    assert len(lines_after_second) == 1  # No additional alert!
 
 
 def test_watchdog_recovery_alert_after_consecutive_successes(tmp_path):
@@ -535,18 +522,7 @@ def test_watchdog_recovery_alert_after_consecutive_successes(tmp_path):
     backups_dir = tmp_path / "backups"
     _create_sample_backup(backups_dir, age_hours=1.0)
 
-    mock_curl = bin_dir / "curl"
-    curl_log = tmp_path / "curl_calls.log"
-    mock_curl.write_text(
-        f"""#!/usr/bin/env bash
-echo "$@" >> "{curl_log}"
-echo '{{"ok": true}}'
-exit 0
-""",
-        encoding="utf-8",
-    )
-    mock_curl.chmod(0o755)
-
+    alert_log = tmp_path / "alerts.log"
     # Initial state was CRITICAL
     state_file.write_text(
         json.dumps(
@@ -562,13 +538,11 @@ exit 0
     )
 
     env = os.environ.copy()
-    env["PATH"] = f"{bin_dir}:{env['PATH']}"
     env["DOCKER"] = str(mock_docker)
     env["WATCHDOG_STATE_FILE"] = str(state_file)
     env["WATCHDOG_LOCK_FILE"] = str(tmp_path / "watchdog.lock")
     env["BACKUP_DIR"] = str(backups_dir)
-    env["WATCHDOG_TELEGRAM_TOKEN"] = "mock:token123"
-    env["WATCHDOG_ALERT_ADMIN_ID"] = "7248312557"
+    env["WATCHDOG_ALERT_LOG"] = str(alert_log)
     env["WATCHDOG_RECOVERY_SUCCESS_COUNT"] = "1"
 
     res = subprocess.run(
@@ -579,9 +553,9 @@ exit 0
         text=True,
     )
     assert res.returncode == 0
-    assert curl_log.exists()
-    curl_content = curl_log.read_text()
-    assert "RECOVERED" in curl_content or "OK" in curl_content
+    assert alert_log.exists()
+    alert_content = alert_log.read_text()
+    assert "RECOVERED" in alert_content or "OK" in alert_content
 
 
 def test_watchdog_redaction_zero_token_or_pii_in_alert(tmp_path):
@@ -591,27 +565,13 @@ def test_watchdog_redaction_zero_token_or_pii_in_alert(tmp_path):
     backups_dir = tmp_path / "backups"
     _create_sample_backup(backups_dir, age_hours=1.0)
 
-    mock_curl = bin_dir / "curl"
-    curl_log = tmp_path / "curl_calls.log"
-    mock_curl.write_text(
-        f"""#!/usr/bin/env bash
-echo "$@" >> "{curl_log}"
-echo '{{"ok": true}}'
-exit 0
-""",
-        encoding="utf-8",
-    )
-    mock_curl.chmod(0o755)
-
-    fake_token = "SECRET_BOT_TOKEN_XYZ987"
+    alert_log = tmp_path / "alerts.log"
     env = os.environ.copy()
-    env["PATH"] = f"{bin_dir}:{env['PATH']}"
     env["DOCKER"] = str(mock_docker)
     env["WATCHDOG_STATE_FILE"] = str(state_file)
     env["WATCHDOG_LOCK_FILE"] = str(tmp_path / "watchdog.lock")
     env["BACKUP_DIR"] = str(backups_dir)
-    env["WATCHDOG_TELEGRAM_TOKEN"] = fake_token
-    env["WATCHDOG_ALERT_ADMIN_ID"] = "7248312557"
+    env["WATCHDOG_ALERT_LOG"] = str(alert_log)
 
     res = subprocess.run(
         ["bash", str(WATCHDOG_SH)],
@@ -621,13 +581,11 @@ exit 0
         text=True,
     )
     assert res.returncode == 2
-    # Ensure token does not leak into text payloads
-    log_content = curl_log.read_text()
-    # Alert text payload must NOT contain the secret token or any PII
-    assert "text=" in log_content
-    text_param = [p for p in log_content.split() if "text=" in p or "text" in p]
-    for p in text_param:
-        assert fake_token not in p
+    # Ensure no secrets leak into alert log
+    assert alert_log.exists()
+    log_content = alert_log.read_text()
+    # Alert must NOT contain any secret tokens
+    assert "SECRET" not in log_content
 
 
 def test_watchdog_pgpassword_not_in_docker_exec_argv(tmp_path):

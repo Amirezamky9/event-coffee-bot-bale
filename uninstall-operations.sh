@@ -19,7 +19,7 @@ if [ "${1:-}" = "--dry-run" ]; then
 fi
 
 SYSTEMD_USER_DIR="${SYSTEMD_USER_DIR:-${HOME}/.config/systemd/user}"
-CRON_D_TARGET="${CRON_D_TARGET:-/etc/cron.d/evcoffee-v2-operations}"
+CRON_D_TARGET="${CRON_D_TARGET:-/etc/cron.d/evcoffee-bale-operations}"
 CRON_MARKER_START="# >>> EVCOFFEE-OPERATIONS-START >>>"
 CRON_MARKER_END="# <<< EVCOFFEE-OPERATIONS-END <<<"
 

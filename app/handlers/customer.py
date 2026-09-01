@@ -626,6 +626,7 @@ async def payment_native(
     settings = get_settings()
     if (
         not settings.bale_provider_token
+        or settings.bale_payment_sandbox is not True
         or gateway is None
         or call.from_user is None
         or call.bot is None
@@ -692,6 +693,8 @@ async def successful_payment(
 ) -> None:
     payment = message.successful_payment
     if payment is None or message.from_user is None or gateway is None:
+        return
+    if get_settings().bale_payment_sandbox is not True:
         return
     if (
         payment.currency != bale_payment.CURRENCY_IRR

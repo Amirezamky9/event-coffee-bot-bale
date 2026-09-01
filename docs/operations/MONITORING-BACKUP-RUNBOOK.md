@@ -1,8 +1,8 @@
 # Operations Runbook: Monitoring, Backups & Recovery
 
-**Target Environment:** EVENT Coffee Telegram Store (v2)  
-**Primary Host:** Linux (Docker runtime)  
-**Primary Operator / Admin:** ID `7248312557`  
+**Target Environment:** EVENT Coffee Bale Store
+**Primary Host:** Linux (Docker runtime)
+**Primary Operator / Admin:** configured Bale admin (runtime-only)
 
 ---
 
@@ -71,7 +71,7 @@ In the event of total database corruption or hardware failure:
 
 1. **Stop Polling Immediately:**
    ```bash
-   ./docker-run.sh down
+   ./docker-run-bale.sh down
    ```
 2. **Select Valid Backup:**
    Identify the latest verified backup from `./backup.sh list` or `/opt/data/monitoring/watchdog_state.json`.
@@ -81,19 +81,21 @@ In the event of total database corruption or hardware failure:
    ```
 4. **Prepare Fresh Database Container:**
    ```bash
-   docker volume rm evcoffee-v2-pgdata || true
-   ./docker-run.sh up  # creates fresh DB and network
+   # Do not remove evcoffee-bale-pgdata automatically; preserve it and obtain operator approval.
+   ./docker-run-bale.sh up  # creates or reconnects the Bale DB and network
    ```
 5. **Restore Dump:**
    ```bash
-   docker exec -i evcoffee-v2-db pg_restore -U event -d event --clean --if-exists < /tmp/restore.dump
-   rm -f /tmp/restore.dump
+   docker exec -i evcoffee-bale-db pg_restore -U event -d event --clean --if-exists < restore.dump
+   rm -f restore.dump
    ```
 6. **Verify Data & Start Bot:**
    ```bash
-   docker exec evcoffee-v2-db psql -U event -d event -c "SELECT count(*) FROM products;"
-   ./docker-run.sh check
+   docker exec evcoffee-bale-db psql -U event -d event -c "SELECT count(*) FROM products;"
+   ./docker-run-bale.sh status
    ```
+
+The runner intentionally does not delete or replace a live database container or volume. Any destructive recovery requires a separately approved operator procedure outside the routine Bale runner.
 
 ---
 

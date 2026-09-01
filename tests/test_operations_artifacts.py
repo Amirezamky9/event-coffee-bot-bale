@@ -48,8 +48,22 @@ def test_backup_manifest_schema_is_valid_json() -> None:
     assert "retention_status" in schema["required"]
 
 
+def test_bale_operations_default_to_bale_stack() -> None:
+    for name in ("backup.sh", "watchdog.sh", "install-operations.sh", "operations-status.sh"):
+        content = (REPO_ROOT / name).read_text(encoding="utf-8")
+        assert "evcoffee-v2" not in content
+        if name == "operations-status.sh":
+            assert "Telegram" not in content
+            assert "docker-run.sh" not in content
+    assert "docker-run-bale.sh" in (REPO_ROOT / "install-operations.sh").read_text(encoding="utf-8")
+    assert "evcoffee-bale-db" in (REPO_ROOT / "backup.sh").read_text(encoding="utf-8")
+    assert "evcoffee-bale-bot" in (REPO_ROOT / "watchdog.sh").read_text(encoding="utf-8")
+    assert "Bale" in (REPO_ROOT / "watchdog.sh").read_text(encoding="utf-8")
+
+
 def test_install_operations_dry_run() -> None:
     """Verify install-operations.sh --dry-run outputs valid config without changes."""
+
     script = REPO_ROOT / "install-operations.sh"
     modes = (
         ["--dry-run"],
@@ -77,7 +91,7 @@ def test_operations_status_runs_cleanly() -> None:
     script = REPO_ROOT / "operations-status.sh"
     res = subprocess.run([str(script)], capture_output=True, text=True)
     assert res.returncode == 0
-    assert "EVENT Coffee Telegram Store (v2) Operations Status" in res.stdout
+    assert "EVENT Coffee Bale Store Operations Status" in res.stdout
     assert any(
         status in res.stdout
         for status in (
