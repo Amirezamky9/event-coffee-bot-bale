@@ -625,9 +625,9 @@ async def payment_native(
 ) -> None:
     settings = get_settings()
     if (
-        not settings.bale_provider_token
+        not settings.bale_provider_token.startswith("TEST:")
         or settings.bale_payment_sandbox is not True
-        or gateway is None
+        or not isinstance(gateway, bale_payment.SandboxBalePaymentGateway)
         or call.from_user is None
         or call.bot is None
     ):
@@ -690,11 +690,14 @@ async def successful_payment(
     message: Message,
     db: SessionManager,
     gateway: BalePaymentGateway | None = None,
+    state: FSMContext | None = None,
 ) -> None:
     payment = message.successful_payment
     if payment is None or message.from_user is None or gateway is None:
         return
-    if get_settings().bale_payment_sandbox is not True:
+    if get_settings().bale_payment_sandbox is not True or not isinstance(
+        gateway, bale_payment.SandboxBalePaymentGateway
+    ):
         return
     if (
         payment.currency != bale_payment.CURRENCY_IRR
@@ -721,6 +724,10 @@ async def successful_payment(
             )
     except Exception:
         return
+    if getattr(message, "bot", None) is not None:
+        await message.answer(texts.NATIVE_PAYMENT_CONFIRMED)
+    if state is not None:
+        await state.clear()
 
 
 @router.callback_query(F.data == "checkout:edit")
@@ -776,6 +783,9 @@ async def payment_photo(message: Message, state: FSMContext, db: SessionManager)
             await state.clear()
             await message.answer(texts.ERROR_GENERIC, reply_markup=kb.pad_start())
             return
+        if order.payment_method != "c2c":
+            await message.answer(texts.PAYMENT_PHOTO_REJECTED)
+            return
         # enforce the 2-attempt limit up front (count = rows in payment_receipts)
         remaining = await purchase.receipt_attempts_remaining(session, order_id)
         if remaining <= 0:
@@ -819,6 +829,7 @@ async def payment_resubmit(call: CallbackQuery, state: FSMContext, db: SessionMa
             order is None
             or order.user_id != call.from_user.id
             or order.status != purchase.STATUS_REJECTED
+            or order.payment_method != "c2c"
         ):
             await call.answer(texts.RESUBMIT_UNAVAILABLE, show_alert=True)
             return

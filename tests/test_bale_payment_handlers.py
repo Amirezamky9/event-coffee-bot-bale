@@ -42,11 +42,18 @@ class _State:
     async def get_data(self) -> dict[str, object]:
         return dict(self.data)
 
+    async def get_state(self) -> str | None:
+        return self.state
+
     async def update_data(self, **kwargs: object) -> None:
         self.data.update(kwargs)
 
     async def set_state(self, state: object) -> None:
         self.state = str(state)
+
+    async def clear(self) -> None:
+        self.state = None
+        self.data.clear()
 
 
 async def _order(seeded, user_id: int = 42) -> Order:
@@ -329,3 +336,149 @@ async def test_successful_payment_rejects_mismatch_without_mutation(seeded) -> N
     async with seeded.session() as session:
         current = await session.get(Order, order.id)
         assert current is not None and current.status == "new"
+
+
+@pytest.mark.asyncio
+async def test_default_payment_choice_hides_unusable_native_rail(seeded) -> None:
+    order = await _order(seeded)
+
+    from app import keyboards as kb
+
+    markup = kb.payment_choice_keyboard(order.id)
+    callbacks = [
+        button.callback_data
+        for row in markup.inline_keyboard
+        for button in row
+        if button.callback_data
+    ]
+    assert f"payment:native:{order.id}" not in callbacks
+    assert f"payment:c2c:{order.id}" in callbacks
+
+
+@pytest.mark.asyncio
+async def test_native_choice_rejects_arbitrary_provider_token(seeded, monkeypatch) -> None:
+    order = await _order(seeded)
+    bot = _Bot()
+    state = _State()
+    monkeypatch.setattr(
+        customer,
+        "get_settings",
+        lambda: SimpleNamespace(
+            bale_provider_token="arbitrary-provider-token",
+            bale_payment_sandbox=True,
+            card_number="",
+            card_holder="",
+            admin_contact_label="",
+        ),
+    )
+
+    await customer.payment_native(
+        _Call(order.user_id, bot),
+        state,
+        seeded,
+        gateway=bale_payment.SandboxBalePaymentGateway({}),
+    )
+
+    assert bot.invoices == []
+
+
+@pytest.mark.asyncio
+async def test_native_order_rejects_manual_receipt_photo(seeded) -> None:
+    order = await _order(seeded)
+    async with seeded.session() as session:
+        current = await session.get(Order, order.id)
+        assert current is not None
+        current.payment_method = "bale_pay"
+        await session.commit()
+
+    state = _State()
+    await state.set_state(customer.Payment.awaiting_receipt)
+    await state.update_data(order_id=order.id)
+    sent: list[str] = []
+
+    async def answer(text: str, **kwargs: object) -> None:
+        sent.append(text)
+
+    message = SimpleNamespace(
+        from_user=SimpleNamespace(id=order.user_id),
+        photo=[SimpleNamespace(file_id="photo", file_unique_id="unique")],
+        bot=None,
+        answer=answer,
+    )
+    await customer.payment_photo(message, state, seeded)
+
+    assert sent == [customer.texts.PAYMENT_PHOTO_REJECTED]
+    async with seeded.session() as session:
+        assert await customer.purchase.receipt_count(session, order.id) == 0
+
+
+@pytest.mark.asyncio
+async def test_native_order_rejects_receipt_resubmit(seeded) -> None:
+    order = await _order(seeded)
+    async with seeded.session() as session:
+        current = await session.get(Order, order.id)
+        assert current is not None
+        current.payment_method = "bale_pay"
+        current.status = customer.purchase.STATUS_REJECTED
+        await session.commit()
+
+    state = _State()
+    await customer.payment_resubmit(_Call(f"payment:resubmit:{order.id}", _Bot()), state, seeded)
+
+    assert await state.get_state() is None
+    async with seeded.session() as session:
+        current = await session.get(Order, order.id)
+        assert current is not None and current.status == customer.purchase.STATUS_REJECTED
+
+
+@pytest.mark.asyncio
+async def test_successful_payment_confirms_customer_and_clears_state(seeded, monkeypatch) -> None:
+    monkeypatch.setattr(
+        customer,
+        "get_settings",
+        lambda: SimpleNamespace(bale_payment_sandbox=True),
+    )
+    order = await _order(seeded)
+    payload = bale_payment.build_invoice_payload(order.id, order.user_id, "fixednonce")
+    async with seeded.session() as session:
+        current = await session.get(Order, order.id)
+        assert current is not None
+        current.payment_method = "bale_pay"
+        current.bale_invoice_payload = payload
+        await session.commit()
+
+    gateway = bale_payment.SandboxBalePaymentGateway(
+        {
+            "charge-confirm": bale_payment.BaleInquiry(
+                transaction_id="charge-confirm",
+                status="paid",
+                user_id=order.user_id,
+                amount=order.total,
+                currency="IRR",
+                order_id=order.id,
+            )
+        }
+    )
+    state = _State()
+    await state.set_state(customer.Payment.awaiting_receipt)
+    sent: list[str] = []
+
+    async def answer(text: str, **kwargs: object) -> None:
+        sent.append(text)
+
+    message = SimpleNamespace(
+        successful_payment=_payment(
+            order.user_id, order.total, payload, "charge-confirm"
+        ).successful_payment,
+        from_user=SimpleNamespace(id=order.user_id),
+        bot=object(),
+        answer=answer,
+    )
+    await customer.successful_payment(message, seeded, gateway=gateway, state=state)
+
+    assert sent == [customer.texts.NATIVE_PAYMENT_CONFIRMED]
+    assert "charge-confirm" not in sent[0]
+    async with seeded.session() as session:
+        current = await session.get(Order, order.id)
+        assert current is not None and current.status == "paid"
+    assert await state.get_state() is None

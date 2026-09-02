@@ -257,6 +257,9 @@ FLOW_CANCELLED = "❌ <b>عملیات جاری لغو شد.</b>"
 ADDED_TO_CART = "✅ <b>موفق</b>\nبه سبد اضافه شد."
 REMOVED_FROM_CART = "✅ <b>موفق</b>\nاز سبد حذف شد."
 RECEIPT_SUBMITTED = "✅ <b>موفق</b>\nفیش دریافت شد. در انتظار تأیید مدیر."
+NATIVE_PAYMENT_CONFIRMED = (
+    "✅ <b>پرداخت با موفقیت تأیید شد.</b>\nسفارش شما ثبت شد و برای آماده‌سازی ارسال می‌شود."
+)
 
 # Short plain toasts for callback alerts (Telegram alerts cannot render HTML).
 TOAST_ADDED = "✅ به سبد اضافه شد"

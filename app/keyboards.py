@@ -237,7 +237,6 @@ def payment_prompt_keyboard(card: str | None = None) -> InlineKeyboardMarkup:
 
 def payment_choice_keyboard(order_id: int) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
-    kb.button(text="💳 پرداخت آنلاین بله", callback_data=f"payment:native:{order_id}")
     kb.button(text="🏦 کارت به کارت", callback_data=f"payment:c2c:{order_id}")
     kb.button(text=texts.CANCEL_ACTION, callback_data=PAYMENT_CANCEL)
     kb.adjust(1)
