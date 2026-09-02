@@ -30,6 +30,19 @@ def build_engine(database_url: str) -> AsyncEngine:
     return create_async_engine(database_url, **kwargs)
 
 
+def validate_user_identity_columns(columns: set[str]) -> None:
+    """Reject schemas that cannot safely identify users by platform ID."""
+    has_platform = "platform_user_id" in columns
+    has_legacy = "tg_id" in columns
+    if has_platform and has_legacy:
+        raise RuntimeError("ambiguous users identity columns: tg_id and platform_user_id")
+    if has_platform:
+        return
+    if has_legacy:
+        raise RuntimeError("legacy users identity column tg_id; expected platform_user_id")
+    raise RuntimeError("missing users identity column platform_user_id")
+
+
 class SessionManager:
     """Owns one engine per database URL; `session()` yields AsyncSessions."""
 
@@ -56,6 +69,17 @@ class SessionManager:
         assert models is not None
         async with self.engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
+            if self.database_url.startswith("postgresql"):
+                result = await conn.execute(
+                    text(
+                        "SELECT column_name FROM information_schema.columns "
+                        "WHERE table_schema = 'public' AND table_name = 'users'"
+                    )
+                )
+                validate_user_identity_columns({row[0] for row in result})
+            else:
+                result = await conn.execute(text("PRAGMA table_info(users)"))
+                validate_user_identity_columns({row[1] for row in result})
             if self.database_url.startswith("postgresql"):
                 # C2: receipts are multi-row now — drop the one-receipt-per-order
                 # unique constraint on the live DB (fresh DBs get it from the

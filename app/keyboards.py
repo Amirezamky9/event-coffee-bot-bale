@@ -128,9 +128,7 @@ def _item_cb(prefix: str, cart_item_id: int) -> str:
 
 
 def cart_view(items: list[dict[str, Any]], total: int, empty: bool) -> InlineKeyboardMarkup:
-    """Cart — TWO rows per item so the layout holds on narrow phones:
-    a full-width label row, then a controls row [➖][تعداد][➕][🗑]. No
-    cumulative ``adjust``; every row is explicit via ``kb.row``."""
+    """Cart — THREE rows per item: label, quantity controls, and delete."""
     kb = InlineKeyboardBuilder()
     if empty:
         kb.row(InlineKeyboardButton(text="🏠 مشاهده محصولات", callback_data=MENU_CATALOG))
@@ -150,13 +148,13 @@ def cart_view(items: list[dict[str, Any]], total: int, empty: bool) -> InlineKey
             label = label[:29] + "…"
         # Row A — full-width label (tap is a noop)
         kb.row(InlineKeyboardButton(text=label, callback_data=f"cart:item:{item['id']}"))
-        # Row B — controls: [−][تعداد][+][🗑]
+        # Quantity controls stay in visual order: [−][تعداد][+].
         kb.row(
-            InlineKeyboardButton(text="➖ کاهش", callback_data=_back_cb("dec", item["id"])),
+            InlineKeyboardButton(text="−", callback_data=_back_cb("dec", item["id"])),
             InlineKeyboardButton(text=str(item["qty"]), callback_data=f"cart:noop:{item['id']}"),
-            InlineKeyboardButton(text="➕ افزایش", callback_data=_back_cb("inc", item["id"])),
-            InlineKeyboardButton(text="🗑 حذف", callback_data=_back_cb("rem", item["id"])),
+            InlineKeyboardButton(text="+", callback_data=_back_cb("inc", item["id"])),
         )
+        kb.row(InlineKeyboardButton(text="🗑 حذف", callback_data=_back_cb("rem", item["id"])))
     kb.row(
         InlineKeyboardButton(
             text=texts.CART_TOTAL.format(total=f"{total:,}"), callback_data="cart:noop"

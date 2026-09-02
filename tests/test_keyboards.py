@@ -100,8 +100,7 @@ def test_product_detail_no_grind_skips_grind_row():
 
 
 def test_cart_view_rows_explicit_per_item():
-    """Each cart item occupies TWO rows: a full-width label row then a
-    controls row [➖][count][➕][🗑]; the trailing action rows never merge."""
+    """Each cart item has a label, quantity row, and independent delete row."""
     items = [
         {"id": 1, "name": "Espresso", "weight": "250", "grind_key": "w", "qty": 2},
         {"id": 2, "name": "Arabica", "weight": "1000", "grind_key": "g", "qty": 1},
@@ -109,20 +108,29 @@ def test_cart_view_rows_explicit_per_item():
     mark = kb.cart_view(items, total=520_000, empty=False)
     rows = mark.inline_keyboard
 
-    # item 1: label row (1 button) + controls row (dec, count, inc, delete)
+    # item 1: label, quantity controls, and independent full-width delete row
     assert len(rows[0]) == 1
     assert rows[0][0].text == "2 × Espresso (250g, دانه کامل)"
-    assert [b.text for b in rows[1]] == ["➖ کاهش", "2", "➕ افزایش", "🗑 حذف"]
+    assert [b.text for b in rows[1]] == ["−", "2", "+"]
+    assert [b.text for b in rows[2]] == ["🗑 حذف"]
+    assert [b.callback_data for b in rows[1]] == ["cart:dec:1", "cart:noop:1", "cart:inc:1"]
+    assert rows[2][0].callback_data == "cart:rem:1"
 
     # item 2
-    assert len(rows[2]) == 1
-    assert rows[2][0].text == "1 × Arabica (1000g, آسیاب‌شده)"
-    assert [b.text for b in rows[3]] == ["➖ کاهش", "1", "➕ افزایش", "🗑 حذف"]
+    assert len(rows[3]) == 1
+    assert rows[3][0].text == "1 × Arabica (1000g, آسیاب‌شده)"
+    assert [b.text for b in rows[4]] == ["−", "1", "+"]
+    assert [b.text for b in rows[5]] == ["🗑 حذف"]
+    assert [b.callback_data for b in rows[4]] == ["cart:dec:2", "cart:noop:2", "cart:inc:2"]
+    assert rows[5][0].callback_data == "cart:rem:2"
 
     # trailing rows: total, checkout, back
-    assert len(rows[4]) == 1
-    assert len(rows[5]) == 1
     assert len(rows[6]) == 1
+    assert len(rows[7]) == 1
+    assert len(rows[8]) == 1
+
+    # Checkout remains a separate action row.
+    assert rows[7][0].callback_data == "cart:checkout"
 
 
 def test_admin_products_keyboard_paginates_over_8():

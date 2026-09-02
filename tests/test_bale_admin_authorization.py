@@ -119,6 +119,19 @@ async def test_customer_start_and_catalog_remain_available(seeded, monkeypatch) 
     assert texts.CATALOG_TITLE in call.edited[0]
 
 
+async def test_authorized_bale_user_start_gets_welcome_and_menu_callbacks(seeded) -> None:
+    message = _Message(user_id=AUTHORIZED_BALE_ID)
+    state = _ctx(AUTHORIZED_BALE_ID)
+
+    await customer.on_start(message, state, seeded)
+
+    assert len(message.sent) == 1
+    assert texts.WELCOME in message.sent[0][0]
+    markup = message.sent[0][1]["reply_markup"]
+    callbacks = {button.callback_data for row in markup.inline_keyboard for button in row}
+    assert {"menu:catalog", "menu:cart", "menu:help", "menu:orders"} <= callbacks
+
+
 def test_bale_example_has_no_effective_or_candidate_admin_id() -> None:
     content = (Path(__file__).resolve().parents[1] / ".env.example").read_text()
     assert "BALE_ADMIN_IDS=12345678" not in content

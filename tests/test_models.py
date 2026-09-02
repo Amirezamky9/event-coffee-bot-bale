@@ -20,6 +20,13 @@ from app.db.models import (
 )
 
 
+def test_user_identity_column_is_platform_user_id() -> None:
+    column = User.__table__.c.platform_user_id
+    assert column.primary_key
+    assert column.name == "platform_user_id"
+    assert "tg_id" not in User.__table__.c
+
+
 @pytest.mark.asyncio
 async def test_user_model(db_session: AsyncSession) -> None:
     user = User(

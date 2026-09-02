@@ -38,7 +38,8 @@ class User(Base):
         Index("idx_users_username", "username"),
     )
 
-    tg_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    # ``tg_id`` is the stable application name; the live DB column is platform_user_id.
+    tg_id: Mapped[int] = mapped_column("platform_user_id", BigInteger, primary_key=True)
     username: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     def __init__(self, **kwargs: Any) -> None:

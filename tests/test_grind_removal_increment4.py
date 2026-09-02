@@ -217,8 +217,8 @@ def test_cart_view_keyboard_labels_new_vs_legacy_items():
     rows = mark.inline_keyboard
     # Item 1 label row
     assert rows[0][0].text == "1 × New Item (250g)"
-    # Item 2 label row
-    assert rows[2][0].text == "2 × Old Item (500g, دانه کامل)"
+    # Item 2 label row follows item 1's three rows
+    assert rows[3][0].text == "2 × Old Item (500g, دانه کامل)"
 
 
 # ==============================================================================

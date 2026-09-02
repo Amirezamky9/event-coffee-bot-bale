@@ -298,7 +298,7 @@ async def test_legacy_database_migration_additive_no_drop():
             text(
                 """
             CREATE TABLE users (
-                tg_id BIGINT PRIMARY KEY,
+                platform_user_id BIGINT PRIMARY KEY,
                 username VARCHAR(64),
                 display_name VARCHAR(128),
                 phone VARCHAR(32),
@@ -401,10 +401,16 @@ async def test_postgres_migration_constraints_and_statements():
     executed_sqls: list[str] = []
 
     mock_conn = AsyncMock()
-    mock_conn.execute.side_effect = lambda sql, *a, **kw: (
-        executed_sqls.append(str(sql.text if hasattr(sql, "text") else sql))
-        or MagicMock(scalar=lambda: None, fetchall=lambda: [])
-    )
+
+    def execute(sql, *args, **kwargs):  # noqa: ARG001
+        sql_text = str(sql.text if hasattr(sql, "text") else sql)
+        executed_sqls.append(sql_text)
+        result = MagicMock(scalar=lambda: None, fetchall=lambda: [])
+        if "information_schema.columns" in sql_text:
+            result.__iter__.return_value = iter([("platform_user_id",)])
+        return result
+
+    mock_conn.execute.side_effect = execute
 
     mock_begin = MagicMock()
     mock_begin.__aenter__.return_value = mock_conn
