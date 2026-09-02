@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 import urllib.error
 import urllib.request
@@ -10,7 +11,7 @@ import urllib.request
 def main(argv: list[str] | None = None) -> int:
     args = argv if argv is not None else sys.argv[1:]
     host = "127.0.0.1"
-    port = 8080
+    port = int(os.environ.get("HEALTH_PORT", "8081"))
     timeout = 3.0
 
     for arg in args:

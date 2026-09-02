@@ -92,7 +92,7 @@ ensure_db_network() {
 wait_for_db() {
   local health
   health="$(docker inspect -f '{{.State.Health.Status}}' "$DB_NAME" 2>/dev/null || true)"
-  if [ -z "$health" ] || [ "$health" = "none" ]; then
+  if [ -z "$health" ] || [ "$health" = "none" ] || [ "$health" = "<no value>" ]; then
     if docker exec "$DB_NAME" pg_isready -U "$PGUSER" -d "$DB" >/dev/null 2>&1; then
       echo "postgres ready (legacy container without Docker healthcheck)"
       return 0
