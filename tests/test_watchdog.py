@@ -39,6 +39,7 @@ def _make_mock_bin(
     bot_probe_ok: bool = True,
     bot_restarts: int = 0,
     db_restarts: int = 0,
+    reject_exec_env_file: bool = False,
 ) -> tuple[Path, Path]:
     """Create a mock docker binary and return (bin_dir, docker_path)."""
     bin_dir = tmp_path / "mock_bin"
@@ -100,6 +101,9 @@ fi
 
 # Handle docker exec
 if [ "$1" = "exec" ]; then
+  if {str(reject_exec_env_file).lower()} = true && [ "$2" = "--env-file" ]; then
+    exit 125
+  fi
   # Find target container and command
   shift
   # Skip any flags like -i, -e, --env-file, etc.
@@ -125,6 +129,8 @@ if [ "$1" = "exec" ]; then
     if [ "$cmd" = "pg_isready" ]; then
       exit {"0" if db_isready_ok else "1"}
     elif [ "$cmd" = "psql" ]; then
+      exit {"0" if db_query_ok else "1"}
+    elif [ "$cmd" = "sh" ] && [ "$1" = "-c" ]; then
       exit {"0" if db_query_ok else "1"}
     fi
   fi
@@ -329,6 +335,40 @@ def test_watchdog_unhealthy_docker_health_status_exit_2(tmp_path):
     state2 = json.loads(state_file2.read_text(encoding="utf-8"))
     assert state2["overall_status"] == "CRITICAL"
     assert "db_docker_unhealthy" in state2["failed_checks"]
+
+
+def test_watchdog_db_query_uses_supported_exec_environment(tmp_path):
+    """A healthy DB query succeeds when docker exec rejects --env-file."""
+    bin_dir, mock_docker = _make_mock_bin(tmp_path, reject_exec_env_file=True)
+    state_file = tmp_path / "watchdog_state.json"
+    backups_dir = tmp_path / "backups"
+    _create_sample_backup(backups_dir, age_hours=1.0)
+
+    env = os.environ.copy()
+    env.update(
+        {
+            "PATH": f"{bin_dir}:{env['PATH']}",
+            "DOCKER": str(mock_docker),
+            "WATCHDOG_STATE_FILE": str(state_file),
+            "WATCHDOG_LOCK_FILE": str(tmp_path / "watchdog.lock"),
+            "BACKUP_DIR": str(backups_dir),
+            "WATCHDOG_MIN_DISK_MB": "1",
+            "WATCHDOG_MIN_DISK_PERCENT": "1",
+            "WATCHDOG_MIN_RAM_MB": "1",
+            "WATCHDOG_ALERT_LOG": str(tmp_path / "alerts.log"),
+        }
+    )
+
+    res = subprocess.run(
+        ["bash", str(WATCHDOG_SH)],
+        cwd=str(REPO_ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert res.returncode == 0, f"watchdog failed: {res.stderr}\\n{res.stdout}"
+    state = json.loads(state_file.read_text(encoding="utf-8"))
+    assert state["details"]["db_query"] is True
 
 
 def test_watchdog_db_query_failure_exit_2(tmp_path):

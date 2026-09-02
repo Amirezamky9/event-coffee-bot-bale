@@ -13,7 +13,7 @@
 #   3: EXECUTION / Lock error (lock contention, missing required tools)
 #
 # Alert Routing:
-#   Bale operations use only the local health state; external alerting is out of scope.
+#   Bale-native alerts use the configured Bale Bot API; failures remain non-fatal.
 #   Secondary Route:  SECONDARY_ALERT_PENDING
 
 set -euo pipefail
@@ -232,7 +232,7 @@ run_watchdog() {
     db_env_file="$(mktemp "$WATCHDOG_TMP_DIR/evcoffee-wdenv.XXXXXX")"
     chmod 600 "$db_env_file"
     printf 'PGPASSWORD=%s\n' "$PGPASSWORD" > "$db_env_file"
-    if docker exec --env-file "$db_env_file" "$DB_NAME" psql -U "$PGUSER" -d "$DB" -c "SELECT 1;" >/dev/null 2>&1; then
+    if docker exec -i "$DB_NAME" sh -c 'IFS= read -r env_assignment && export "$env_assignment" && exec "$@"' sh psql -U "$PGUSER" -d "$DB" -c "SELECT 1;" < "$db_env_file" >/dev/null 2>&1; then
       db_query="ok"
     fi
     rm -f "$db_env_file"
