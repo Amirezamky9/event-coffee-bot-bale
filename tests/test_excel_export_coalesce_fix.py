@@ -53,7 +53,7 @@ async def test_user_without_orders_order_count_zero(db):
     assert len(rows) == 2
     row = rows[1]
     assert row[0] == 1001
-    assert row[9] == 0   # order_count
+    assert row[9] == 0  # order_count
     assert row[10] == 0  # total_spent
 
 
@@ -63,10 +63,12 @@ async def test_user_with_orders_correct_totals(db):
     async with db.session() as s:
         s.add(User(platform_user_id=1002))
         await s.flush()
-        s.add_all([
-            Order(user_id=1002, status="confirmed", total=100_000),
-            Order(user_id=1002, status="shipped", total=250_000),
-        ])
+        s.add_all(
+            [
+                Order(user_id=1002, status="confirmed", total=100_000),
+                Order(user_id=1002, status="shipped", total=250_000),
+            ]
+        )
         await s.commit()
 
     xlsx = await _export(db)
@@ -74,7 +76,7 @@ async def test_user_with_orders_correct_totals(db):
     assert len(rows) == 2
     row = rows[1]
     assert row[0] == 1002
-    assert row[9] == 2         # order_count
+    assert row[9] == 2  # order_count
     assert row[10] == 350_000  # total_spent
 
 
@@ -82,10 +84,12 @@ async def test_user_with_orders_correct_totals(db):
 async def test_mixed_users_ordering_and_coalesce(db):
     """Multiple users: ordering DESC by tg_id; zero-order users get 0 not None."""
     async with db.session() as s:
-        s.add_all([
-            User(platform_user_id=200, display_name="NoOrders"),
-            User(platform_user_id=400, display_name="HasOrders"),
-        ])
+        s.add_all(
+            [
+                User(platform_user_id=200, display_name="NoOrders"),
+                User(platform_user_id=400, display_name="HasOrders"),
+            ]
+        )
         await s.flush()
         s.add(Order(user_id=400, status="paid", total=500_000))
         await s.commit()
@@ -150,8 +154,8 @@ async def test_user_phone_address_exported(db):
     xlsx = await _export(db)
     rows = _wb_rows(xlsx)
     row = rows[1]
-    assert row[2] == "TestUser"          # display_name
-    assert row[5] == "09121234567"       # phone
+    assert row[2] == "TestUser"  # display_name
+    assert row[5] == "09121234567"  # phone
     assert row[7] == "تهران، خیابان ولیعصر"  # address
 
 

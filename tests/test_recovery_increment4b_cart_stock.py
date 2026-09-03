@@ -36,9 +36,7 @@ async def test_add_rejects_over_limit_before_creating_cart_item(seeded) -> None:
         await session.commit()
 
         with pytest.raises(checkout.InsufficientStockError, match="stock"):
-            await cart.add_or_bump(
-                session, user_id=1, product_id=product.id, weight="500", qty=3
-            )
+            await cart.add_or_bump(session, user_id=1, product_id=product.id, weight="500", qty=3)
 
         assert await session.scalar(select(CartItem).where(CartItem.user_id == 1)) is None
 

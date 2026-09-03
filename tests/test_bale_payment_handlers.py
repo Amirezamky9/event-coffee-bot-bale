@@ -310,13 +310,15 @@ async def test_successful_payment_inquires_settles_once(seeded, monkeypatch) -> 
         await session.commit()
 
     mock_client = AsyncMock()
-    mock_client.inquire_transaction = AsyncMock(return_value={
-        "id": "charge-1",
-        "status": "paid",
-        "userID": order.user_id,
-        "amount": order.total,
-        "currency": "IRR",
-    })
+    mock_client.inquire_transaction = AsyncMock(
+        return_value={
+            "id": "charge-1",
+            "status": "paid",
+            "userID": order.user_id,
+            "amount": order.total,
+            "currency": "IRR",
+        }
+    )
     monkeypatch.setattr("app.services.bale_client.get_client", lambda: mock_client)
 
     await customer.successful_payment(
@@ -481,13 +483,15 @@ async def test_successful_payment_confirms_customer_and_clears_state(seeded, mon
         await session.commit()
 
     mock_client = AsyncMock()
-    mock_client.inquire_transaction = AsyncMock(return_value={
-        "id": "charge-confirm",
-        "status": "paid",
-        "userID": order.user_id,
-        "amount": order.total,
-        "currency": "IRR",
-    })
+    mock_client.inquire_transaction = AsyncMock(
+        return_value={
+            "id": "charge-confirm",
+            "status": "paid",
+            "userID": order.user_id,
+            "amount": order.total,
+            "currency": "IRR",
+        }
+    )
     monkeypatch.setattr("app.services.bale_client.get_client", lambda: mock_client)
 
     state = _State()
@@ -533,13 +537,15 @@ async def test_successful_payment_sends_admin_notification(seeded, monkeypatch) 
         await session.commit()
 
     mock_client = AsyncMock()
-    mock_client.inquire_transaction = AsyncMock(return_value={
-        "id": "charge-admin",
-        "status": "paid",
-        "userID": order.user_id,
-        "amount": order.total,
-        "currency": "IRR",
-    })
+    mock_client.inquire_transaction = AsyncMock(
+        return_value={
+            "id": "charge-admin",
+            "status": "paid",
+            "userID": order.user_id,
+            "amount": order.total,
+            "currency": "IRR",
+        }
+    )
     monkeypatch.setattr("app.services.bale_client.get_client", lambda: mock_client)
 
     bot = _Bot()

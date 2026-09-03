@@ -253,7 +253,6 @@ async def test_concurrent_settlement_converts_stock_and_emits_one_paid_event(see
         assert current.allocated_grams == 250
 
 
-
 @pytest.mark.asyncio
 async def test_payload_parser_rejects_unbounded_numeric_fields() -> None:
     with pytest.raises(ValueError):
@@ -265,18 +264,14 @@ async def test_payload_parser_rejects_unbounded_numeric_fields() -> None:
 def test_invoice_request_rejects_non_positive_total() -> None:
     order = Order(id=1, user_id=42, status="new", total=0, allocated_grams=0, shipping={})
     with pytest.raises(ValueError, match="positive integer"):
-        build_invoice_request(
-            order, chat_id=42, user_id=42, nonce="fixednonce", sandbox=True
-        )
+        build_invoice_request(order, chat_id=42, user_id=42, nonce="fixednonce", sandbox=True)
 
 
 @pytest.mark.asyncio
 async def test_unknown_replayed_transaction_does_not_call_gateway_after_paid(seeded) -> None:
     order_id, payload, total = await _prepared(seeded)
     gateway = SandboxBalePaymentGateway(
-        {
-            "tx-paid": BaleInquiry("tx-paid", "paid", 42, total, "IRR", order_id)
-        }
+        {"tx-paid": BaleInquiry("tx-paid", "paid", 42, total, "IRR", order_id)}
     )
     async with seeded.session() as session:
         await settle_payment(

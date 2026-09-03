@@ -44,7 +44,10 @@ class _ReplaySession(BaseSession):
         self.calls: list[tuple[str, dict[str, Any]]] = []
 
     async def make_request(
-        self, bot: Bot, method: Any, timeout: int | None = None  # noqa: ASYNC109
+        self,
+        bot: Bot,
+        method: Any,
+        timeout: int | None = None,  # noqa: ASYNC109
     ) -> Any:
         call = method.model_dump(exclude_none=True)
         self.calls.append((method.__api_method__, call))
@@ -57,9 +60,7 @@ class _ReplaySession(BaseSession):
                 "chat": {"id": method.chat_id, "type": "private"},
                 "from": {"id": bot.id, "is_bot": True, "first_name": "Replay Bot"},
                 "text": method.text,
-                "reply_markup": (
-                    method.reply_markup.model_dump() if method.reply_markup else None
-                ),
+                "reply_markup": (method.reply_markup.model_dump() if method.reply_markup else None),
             }
         raise AssertionError(f"unexpected Bale method: {method.__api_method__}")
 

@@ -148,9 +148,7 @@ async def commit_order(
                             f"required {req_grams}g, available {product.available_grams}g"
                         )
                         weights = [
-                            it.weight_grams or 250
-                            for it in cart_rows
-                            if it.product_id == pid
+                            it.weight_grams or 250 for it in cart_rows if it.product_id == pid
                         ]
                         if len(set(weights)) == 1:
                             error.available_packages = product.available_grams // weights[0]

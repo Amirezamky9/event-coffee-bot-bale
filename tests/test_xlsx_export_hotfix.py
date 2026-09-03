@@ -15,6 +15,7 @@ from app.services import accounts
 
 # -- helpers --
 
+
 class _Call:
     def __init__(self, data: str, user_id: int = 111, bot: object = None) -> None:
         self.data = data
@@ -63,10 +64,12 @@ async def test_user_with_orders_correct_aggregation(db):
         u = User(platform_user_id=100, display_name="Has Orders", username="has_orders")
         s.add(u)
         await s.flush()
-        s.add_all([
-            Order(id=1, user_id=100, status="confirmed", total=150_000),
-            Order(id=2, user_id=100, status="shipped", total=250_000),
-        ])
+        s.add_all(
+            [
+                Order(id=1, user_id=100, status="confirmed", total=150_000),
+                Order(id=2, user_id=100, status="shipped", total=250_000),
+            ]
+        )
         await s.commit()
 
     async with db.session() as s:
@@ -75,8 +78,8 @@ async def test_user_with_orders_correct_aggregation(db):
     ws = openpyxl.load_workbook(io.BytesIO(xlsx)).active
     row = [cell.value for cell in ws[2]]
     assert 100 in row
-    assert 2 in row          # order_count
-    assert 400_000 in row    # total_spent = 150k + 250k
+    assert 2 in row  # order_count
+    assert 400_000 in row  # total_spent = 150k + 250k
 
 
 @pytest.mark.asyncio
@@ -92,7 +95,7 @@ async def test_user_with_no_orders(db):
     ws = openpyxl.load_workbook(io.BytesIO(xlsx)).active
     row = [cell.value for cell in ws[2]]
     assert 200 in row
-    assert 0 in row   # order_count
+    assert 0 in row  # order_count
     # total_spent should be 0 (coalesce), last order date/status should be empty
     # Column indices: 10=order_count, 11=total_spent, 12=last_order_date, 13=last_order_status
     # Columns: 10=order_count, 11=total_spent, 12=last_order_date, 13=last_order_status
@@ -110,16 +113,20 @@ async def test_user_with_no_orders(db):
 async def test_mixed_order_states_ordering_and_aggregation(db):
     """Multiple users: ordering is tg_id DESC, aggregations per user correct."""
     async with db.session() as s:
-        s.add_all([
-            User(platform_user_id=50, display_name="Low ID"),
-            User(platform_user_id=150, display_name="High ID"),
-        ])
+        s.add_all(
+            [
+                User(platform_user_id=50, display_name="Low ID"),
+                User(platform_user_id=150, display_name="High ID"),
+            ]
+        )
         await s.flush()
-        s.add_all([
-            Order(id=10, user_id=50, status="confirmed", total=100_000),
-            Order(id=11, user_id=50, status="cancelled", total=50_000),
-            Order(id=12, user_id=150, status="shipped", total=300_000),
-        ])
+        s.add_all(
+            [
+                Order(id=10, user_id=50, status="confirmed", total=100_000),
+                Order(id=11, user_id=50, status="cancelled", total=50_000),
+                Order(id=12, user_id=150, status="shipped", total=300_000),
+            ]
+        )
         await s.commit()
 
     async with db.session() as s:
@@ -134,16 +141,25 @@ async def test_mixed_order_states_ordering_and_aggregation(db):
     assert 1 in row_high and 300_000 in row_high  # 1 order, 300k
 
     assert 50 in row_low
-    assert 2 in row_low and 150_000 in row_low   # 2 orders, 150k
+    assert 2 in row_low and 150_000 in row_low  # 2 orders, 150k
 
 
 @pytest.mark.asyncio
 async def test_null_optional_fields_no_crash(db):
     """User with all optional fields NULL: export produces valid xlsx without errors."""
     async with db.session() as s:
-        s.add(User(platform_user_id=300, username=None, display_name=None,
-                   first_name=None, last_name=None, phone=None,
-                   postal_code=None, address=None))
+        s.add(
+            User(
+                platform_user_id=300,
+                username=None,
+                display_name=None,
+                first_name=None,
+                last_name=None,
+                phone=None,
+                postal_code=None,
+                address=None,
+            )
+        )
         await s.commit()
 
     async with db.session() as s:
@@ -163,9 +179,7 @@ async def test_handler_sends_document_on_success(db, monkeypatch):
     """Admin export handler sends document via bale_client on success."""
     mock_client = MagicMock()
     mock_client.send_document = AsyncMock(return_value={"message_id": 1})
-    monkeypatch.setattr(
-        manager_mod.bale_client, "get_client", lambda: mock_client
-    )
+    monkeypatch.setattr(manager_mod.bale_client, "get_client", lambda: mock_client)
 
     async with db.session() as s:
         s.add(User(platform_user_id=400, display_name="Export Me"))
@@ -186,6 +200,7 @@ async def test_handler_logs_exception_on_failure(db, caplog):
     export_fn = AsyncMock(side_effect=RuntimeError(real_error))
 
     import app.handlers.manager as mgr
+
     old = mgr.accounts.export_customers_xlsx
     mgr.accounts.export_customers_xlsx = export_fn
     try:

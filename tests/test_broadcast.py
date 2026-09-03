@@ -132,9 +132,7 @@ async def test_broadcast_cancel_event(db, monkeypatch):
         client = MagicMock()
         client.send_message = _wrapped
         _patch_client(monkeypatch, client)
-        result = await broadcast_text(
-            session, None, "hi", admin_id=1, cancel_event=cancel_event
-        )
+        result = await broadcast_text(session, None, "hi", admin_id=1, cancel_event=cancel_event)
 
     assert result.sent >= 1
     assert result.total == 5

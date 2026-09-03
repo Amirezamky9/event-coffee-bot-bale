@@ -617,11 +617,7 @@ async def expire_stale_orders(
     """
     cutoff = _utcnow() - max_age
     stale = (
-        await session.scalars(
-            select(Order).where(
-                Order.status == "new", Order.created_at < cutoff
-            )
-        )
+        await session.scalars(select(Order).where(Order.status == "new", Order.created_at < cutoff))
     ).all()
 
     expired_ids: list[int] = []

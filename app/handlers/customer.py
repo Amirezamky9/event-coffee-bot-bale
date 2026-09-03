@@ -395,9 +395,7 @@ def _cart_line(it: dict[str, Any]) -> str:
     )
 
 
-async def _render_cart(
-    call: CallbackQuery, db: SessionManager, *, answer: bool = True
-) -> None:
+async def _render_cart(call: CallbackQuery, db: SessionManager, *, answer: bool = True) -> None:
     async with db.session() as session:
         items, total = await cart.list_items(session, call.from_user.id)
     if not items:
@@ -809,9 +807,7 @@ async def successful_payment(
         await state.clear()
 
 
-async def _notify_native_payment_admin(
-    bot: Any, db: SessionManager, order_id: int
-) -> None:
+async def _notify_native_payment_admin(bot: Any, db: SessionManager, order_id: int) -> None:
     """Notify admin 66881162 after verified native payment settlement."""
     ADMIN_NATIVE_TARGET = 66881162
     try:
@@ -821,9 +817,7 @@ async def _notify_native_payment_admin(
                 return
             items_raw = await purchase.get_order_items(session, order_id)
             ship = order.shipping or {}
-        item_lines = "\n".join(
-            f"• {escape(it.name)} ×{it.qty}" for it in items_raw
-        )
+        item_lines = "\n".join(f"• {escape(it.name)} ×{it.qty}" for it in items_raw)
         body = texts.NATIVE_PAYMENT_ADMIN_NOTIFY.format(
             order_id=order_id,
             total=f"{order.total:,}",

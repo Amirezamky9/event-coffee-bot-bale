@@ -91,9 +91,7 @@ async def _expire_stale_orders_loop(db: SessionManager) -> None:
     while True:
         try:
             async with db.session() as session:
-                expired = await purchase.expire_stale_orders(
-                    session, max_age=timedelta(minutes=15)
-                )
+                expired = await purchase.expire_stale_orders(session, max_age=timedelta(minutes=15))
             for oid in expired:
                 logger.info("Expired stale order %s", oid)
         except asyncio.CancelledError:
