@@ -17,13 +17,13 @@ uv sync                     # install deps
 uv run pytest tests/        # 445 tests
 uv run ruff check app/ tests/
 uv run mypy app/
-DOCKER=/tmp/dockerex/docker ./docker-run-bale.sh up   # postgres + bot stack
+DOCKER=/tmp/dockerex/docker ./docker-run-bale.sh up   # bot only; existing database preserved
 DOCKER=/tmp/dockerex/docker ./docker-run-bale.sh down # stop bot (database kept)
 ```
 
-`docker-run-bale.sh` creates a project network, a Postgres 16 container on
-`localhost:15440` (non-root user `event`), waits for `pg_isready`, builds the
-bot image (non-root runtime), and starts the bot with long polling.
+`docker-run-bale.sh` performs read-only checks of the existing project network
+and database, builds the bot image (non-root runtime), and starts only the bot
+with long polling; it never creates, reconnects, or replaces the database.
 
 ## Database volume compatibility
 

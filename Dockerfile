@@ -6,6 +6,8 @@
 
 FROM python:3.12-slim AS builder
 
+ARG VCS_REF
+RUN test -n "$VCS_REF"
 ENV UV_LINK_MODE=copy
 RUN pip install --no-cache-dir uv
 
@@ -16,7 +18,12 @@ RUN uv sync --no-dev --frozen --no-editable
 
 FROM python:3.12-slim AS runtime
 
-# ca-certificates for outbound api.telegram.org TLS; no build tools needed.
+ARG VCS_REF
+RUN test -n "$VCS_REF"
+LABEL org.opencontainers.image.source="https://github.com/Amirezamky9/event-coffee-bot-bale" \
+      org.opencontainers.image.revision="${VCS_REF}"
+
+# ca-certificates for outbound API TLS; no build tools needed.
 RUN apt-get update && \
     apt-get install -y --no-install-recommends ca-certificates && \
     rm -rf /var/lib/apt/lists/*
@@ -26,8 +33,6 @@ RUN useradd --create-home --uid 10001 appuser
 
 WORKDIR /srv/app
 
-# venv built in stage 1 (includes the `app` package via --no-install-project
-# + the editable-less sync above; the second uv sync installs the project).
 COPY --from=builder /build/.venv /srv/app/.venv
 COPY --from=builder /build/app /srv/app/app
 COPY pyproject.toml /srv/app/pyproject.toml
@@ -36,7 +41,6 @@ ENV PATH="/srv/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
 
-# Everything readable/writable by the non-root user.
 RUN chown -R appuser:appuser /srv/app
 
 USER appuser

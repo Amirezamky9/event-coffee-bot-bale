@@ -79,11 +79,11 @@ In the event of total database corruption or hardware failure:
    ```bash
    openssl enc -d -aes-256-cbc -pbkdf2 -in backups/evcoffee-<ts>.dump.enc -out /tmp/restore.dump -pass file:/opt/data/keys/backup.key
    ```
-4. **Prepare Fresh Database Container:**
+4. **Prepare the Existing Database:**
    ```bash
-   # Do not remove evcoffee-bale-pgdata automatically; preserve it and obtain operator approval.
-   ./docker-run-bale.sh up  # creates or reconnects the Bale DB and network
-   ```
+   # The routine runner is bot-only; it preserves evcoffee-bale-pgdata, the existing DB, network, and volume.
+   ./docker-run-bale.sh up
+   Any database replacement or reconnect requires a separately approved operator procedure.
 5. **Restore Dump:**
    ```bash
    docker exec -i evcoffee-bale-db pg_restore -U event -d event --clean --if-exists < restore.dump
