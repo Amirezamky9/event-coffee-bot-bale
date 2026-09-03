@@ -1395,7 +1395,7 @@ async def admin_broadcast_receive(message: Message, state: FSMContext, db: Sessi
         message,
         state,
         texts.ADMIN_BROADCAST_CONFIRM.format(count=count, text=escape(text[:200])),
-        reply_markup=kb.admin_broadcast_confirm_keyboard(),
+        kb.admin_broadcast_confirm_keyboard(),
     )
 
 
