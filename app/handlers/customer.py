@@ -37,7 +37,6 @@ from app.edit_utils import (
 )
 from app.keyboards import product_detail
 from app.services import accounts, bale_payment, cart, catalog, checkout, purchase
-from app.services.bale_payment import BalePaymentGateway
 from app.states import Checkout, Payment
 from app.validation import (
     calculate_package_price,
@@ -655,11 +654,10 @@ async def payment_native(
     call: CallbackQuery,
     state: FSMContext,
     db: SessionManager,
-    gateway: BalePaymentGateway | None = None,
 ) -> None:
     settings = get_settings()
-    if gateway is None or call.from_user is None or call.bot is None:
-        await call.answer("پرداخت آنلاین بله در حال حاضر فعال نیست.", show_alert=True)
+    if call.from_user is None or call.bot is None:
+        await call.answer(texts.ERROR_GENERIC, show_alert=True)
         return
     try:
         order_id = int(_cb_data(call)[2])
@@ -733,11 +731,10 @@ async def pre_checkout(query: PreCheckoutQuery, db: SessionManager) -> None:
 async def successful_payment(
     message: Message,
     db: SessionManager,
-    gateway: BalePaymentGateway | None = None,
     state: FSMContext | None = None,
 ) -> None:
     payment = message.successful_payment
-    if payment is None or message.from_user is None or gateway is None:
+    if payment is None or message.from_user is None:
         return
     if (
         payment.currency != bale_payment.CURRENCY_IRR
@@ -760,7 +757,6 @@ async def successful_payment(
                 session,
                 invoice_payload=payment.invoice_payload,
                 transaction_id=payment.telegram_payment_charge_id,
-                gateway=gateway,
             )
     except Exception:
         return

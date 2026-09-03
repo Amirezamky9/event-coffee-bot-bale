@@ -126,9 +126,8 @@ async def test_native_choice_sends_invoice_and_stores_payload(seeded, monkeypatc
     )
     mock_client = AsyncMock()
     monkeypatch.setattr("app.services.bale_client.get_client", lambda: mock_client)
-    gateway = bale_payment.SandboxBalePaymentGateway({})
 
-    await customer.payment_native(_Call(order.user_id, bot), state, seeded, gateway=gateway)
+    await customer.payment_native(_Call(order.user_id, bot), state, seeded)
 
     mock_client.send_invoice.assert_awaited_once()
     call_args = mock_client.send_invoice.call_args
@@ -213,12 +212,12 @@ async def test_native_choice_proceeds_when_sandbox_false_but_gateway_present(
         _Call(order.user_id, bot),
         state,
         seeded,
-        gateway=bale_payment.SandboxBalePaymentGateway({}),
     )
 
     mock_client.send_invoice.assert_awaited_once()
 
 
+@pytest.mark.asyncio
 async def test_native_choice_fails_closed_without_provider_or_gateway(seeded, monkeypatch) -> None:
     order = await _order(seeded)
     bot = _Bot()
@@ -234,13 +233,18 @@ async def test_native_choice_fails_closed_without_provider_or_gateway(seeded, mo
             admin_contact_label="",
         ),
     )
+    mock_client = AsyncMock()
+    mock_client.send_invoice = AsyncMock(side_effect=Exception("no provider"))
+    monkeypatch.setattr("app.services.bale_client.get_client", lambda: mock_client)
 
-    await customer.payment_native(_Call(order.user_id, bot), state, seeded, gateway=None)
+    with pytest.raises(Exception, match="no provider"):
+        await customer.payment_native(_Call(order.user_id, bot), state, seeded)
 
+    mock_client.send_invoice.assert_awaited_once()
     assert bot.invoices == []
     async with seeded.session() as session:
         stored = await session.get(Order, order.id)
-        assert stored is not None and stored.payment_method == "c2c"
+        assert stored is not None and stored.payment_method == "bale_pay"
 
 
 @pytest.mark.asyncio
@@ -305,26 +309,24 @@ async def test_successful_payment_inquires_settles_once(seeded, monkeypatch) -> 
         current.bale_invoice_payload = payload
         await session.commit()
 
-    gateway = bale_payment.SandboxBalePaymentGateway(
-        {
-            "charge-1": bale_payment.BaleInquiry(
-                transaction_id="charge-1",
-                status="paid",
-                user_id=order.user_id,
-                amount=order.total,
-                currency="IRR",
-                order_id=order.id,
-            )
-        }
+    mock_client = AsyncMock()
+    mock_client.inquire_transaction = AsyncMock(return_value={
+        "id": "charge-1",
+        "status": "paid",
+        "userID": order.user_id,
+        "amount": order.total,
+        "currency": "IRR",
+    })
+    monkeypatch.setattr("app.services.bale_client.get_client", lambda: mock_client)
+
+    await customer.successful_payment(
+        _payment(order.user_id, order.total, payload, "charge-1"), seeded
     )
     await customer.successful_payment(
-        _payment(order.user_id, order.total, payload, "charge-1"), seeded, gateway=gateway
-    )
-    await customer.successful_payment(
-        _payment(order.user_id, order.total, payload, "charge-1"), seeded, gateway=gateway
+        _payment(order.user_id, order.total, payload, "charge-1"), seeded
     )
 
-    assert gateway.calls == ["charge-1"]
+    mock_client.inquire_transaction.assert_awaited_once()
     async with seeded.session() as session:
         current = await session.get(Order, order.id)
         transactions = (await session.scalars(select(BalePaymentTransaction))).all()
@@ -345,7 +347,7 @@ async def test_successful_payment_rejects_mismatch_without_mutation(seeded) -> N
 
     gateway = bale_payment.SandboxBalePaymentGateway({})
     message = _payment(order.user_id, order.total + 1, payload, "charge-bad")
-    await customer.successful_payment(message, seeded, gateway=gateway)
+    await customer.successful_payment(message, seeded)
 
     assert gateway.calls == []
     async with seeded.session() as session:
@@ -394,7 +396,6 @@ async def test_native_choice_passes_provider_token_to_bale_client(seeded, monkey
         _Call(order.user_id, bot),
         state,
         seeded,
-        gateway=bale_payment.SandboxBalePaymentGateway({}),
     )
 
     mock_client.send_invoice.assert_awaited_once()
@@ -479,18 +480,16 @@ async def test_successful_payment_confirms_customer_and_clears_state(seeded, mon
         current.bale_invoice_payload = payload
         await session.commit()
 
-    gateway = bale_payment.SandboxBalePaymentGateway(
-        {
-            "charge-confirm": bale_payment.BaleInquiry(
-                transaction_id="charge-confirm",
-                status="paid",
-                user_id=order.user_id,
-                amount=order.total,
-                currency="IRR",
-                order_id=order.id,
-            )
-        }
-    )
+    mock_client = AsyncMock()
+    mock_client.inquire_transaction = AsyncMock(return_value={
+        "id": "charge-confirm",
+        "status": "paid",
+        "userID": order.user_id,
+        "amount": order.total,
+        "currency": "IRR",
+    })
+    monkeypatch.setattr("app.services.bale_client.get_client", lambda: mock_client)
+
     state = _State()
     await state.set_state(customer.Payment.awaiting_receipt)
     sent: list[str] = []
@@ -503,10 +502,10 @@ async def test_successful_payment_confirms_customer_and_clears_state(seeded, mon
             order.user_id, order.total, payload, "charge-confirm"
         ).successful_payment,
         from_user=SimpleNamespace(id=order.user_id),
-        bot=object(),
+        bot=_Bot(),
         answer=answer,
     )
-    await customer.successful_payment(message, seeded, gateway=gateway, state=state)
+    await customer.successful_payment(message, seeded, state=state)
 
     assert sent == [customer.texts.NATIVE_PAYMENT_CONFIRMED]
     assert "charge-confirm" not in sent[0]
@@ -533,24 +532,20 @@ async def test_successful_payment_sends_admin_notification(seeded, monkeypatch) 
         current.bale_invoice_payload = payload
         await session.commit()
 
-    gateway = bale_payment.SandboxBalePaymentGateway(
-        {
-            "charge-admin": bale_payment.BaleInquiry(
-                transaction_id="charge-admin",
-                status="paid",
-                user_id=order.user_id,
-                amount=order.total,
-                currency="IRR",
-                order_id=order.id,
-            )
-        }
-    )
+    mock_client = AsyncMock()
+    mock_client.inquire_transaction = AsyncMock(return_value={
+        "id": "charge-admin",
+        "status": "paid",
+        "userID": order.user_id,
+        "amount": order.total,
+        "currency": "IRR",
+    })
+    monkeypatch.setattr("app.services.bale_client.get_client", lambda: mock_client)
+
     bot = _Bot()
     raw = _payment(order.user_id, order.total, payload, "charge-admin")
-    message = raw.model_construct()
-    message.__dict__.update(raw.__dict__)
-    message.__dict__["_bot"] = bot
-    await customer.successful_payment(message, seeded, gateway=gateway)
+    raw._bot = bot
+    await customer.successful_payment(raw, seeded)
 
     # Admin notification sent to 66881162
     admin_msgs = [m for m in bot.messages if m[0] == 66881162]

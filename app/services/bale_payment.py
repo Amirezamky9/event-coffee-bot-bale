@@ -212,8 +212,10 @@ async def settle_payment(
     *,
     invoice_payload: str,
     transaction_id: str,
-    gateway: BalePaymentGateway,
+    gateway: BalePaymentGateway | None = None,
 ) -> Order:
+    if gateway is None:
+        gateway = BaleClientGateway()
     try:
         order_id, payload_user_id, _ = parse_invoice_payload(invoice_payload)
     except ValueError as exc:
