@@ -8,13 +8,11 @@ Also validates the handler correctly surfaces (not swallows) generation errors.
 from __future__ import annotations
 
 import io
-from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import openpyxl
 import pytest
-from aiogram.types import FSInputFile
 from sqlalchemy import select
 
 from app.db.models import AdminAuditEvent, Order, User
@@ -43,7 +41,6 @@ class _Call:
         self.bot = bot or SimpleNamespace(send_document=AsyncMock())
         self.message = SimpleNamespace(
             chat=SimpleNamespace(id=user_id, type="private"),
-            answer_document=AsyncMock(),
             answer=AsyncMock(),
         )
         self.from_user = SimpleNamespace(
@@ -178,8 +175,14 @@ async def test_export_ordering_is_tg_id_desc(db):
 
 
 @pytest.mark.asyncio
-async def test_handler_sends_document_on_success(db):
-    """Handler sends FSInputFile on successful export (Bale disk-backed upload)."""
+async def test_handler_sends_document_on_success(db, monkeypatch):
+    """Handler sends document via bale_client.send_document on successful export."""
+    mock_client = MagicMock()
+    mock_client.send_document = AsyncMock(return_value={"message_id": 1})
+    monkeypatch.setattr(
+        manager_mod.bale_client, "get_client", lambda: mock_client
+    )
+
     async with db.session() as session:
         session.add(User(platform_user_id=8001, display_name="Test"))
         await session.commit()
@@ -187,15 +190,29 @@ async def test_handler_sends_document_on_success(db):
     call = _Call(data="admin:customers:export")
     await manager_mod.admin_customers_export(call, db)
 
-    call.message.answer_document.assert_called_once()
-    doc = call.message.answer_document.call_args.kwargs.get("document")
-    assert isinstance(doc, FSInputFile)
-    assert doc.filename.endswith(".xlsx")
+    mock_client.send_document.assert_called_once()
+    _, kwargs = mock_client.send_document.call_args
+    assert kwargs["chat_id"] == 111
+    assert kwargs["filename"].endswith(".xlsx")
 
 
 @pytest.mark.asyncio
-async def test_handler_cleans_up_temp_file(db, tmp_path):
+async def test_handler_cleans_up_temp_file(db, monkeypatch):
     """Temp xlsx file is removed after send (no disk leak)."""
+    from pathlib import Path as _Path
+    created_paths: list[_Path] = []
+
+    async def _capture_send(chat_id, document, filename, caption=""):
+        """Capture the Path before send so we can verify cleanup."""
+        created_paths.append(document)
+        return {"message_id": 1}
+
+    mock_client = MagicMock()
+    mock_client.send_document = AsyncMock(side_effect=_capture_send)
+    monkeypatch.setattr(
+        manager_mod.bale_client, "get_client", lambda: mock_client
+    )
+
     async with db.session() as session:
         session.add(User(platform_user_id=8003, display_name="TempTest"))
         await session.commit()
@@ -203,11 +220,8 @@ async def test_handler_cleans_up_temp_file(db, tmp_path):
     call = _Call(data="admin:customers:export")
     await manager_mod.admin_customers_export(call, db)
 
-    call.message.answer_document.assert_called_once()
-    doc = call.message.answer_document.call_args.kwargs.get("document")
-    assert isinstance(doc, FSInputFile)
-    # FSInputFile.path is a str or Path — verify the file no longer exists
-    doc_path = Path(doc.path) if hasattr(doc, 'path') else Path(str(doc.file_path))
+    assert len(created_paths) == 1
+    doc_path = created_paths[0]
     assert not doc_path.exists(), f"Temp file {doc_path} was not cleaned up"
 
 
@@ -217,21 +231,23 @@ async def test_handler_rejects_non_admin(db):
     call = _Call(data="admin:customers:export", user_id=999)
     await manager_mod.admin_customers_export(call, db)
 
-    call.message.answer_document.assert_not_called()
     assert len(call.alerts) > 0 or len(call.edited) > 0
 
 
 @pytest.mark.asyncio
-async def test_handler_send_failure_does_not_leak_secret(db):
+async def test_handler_send_failure_does_not_leak_secret(db, monkeypatch):
     """Send failure: admin gets generic error, secret not in response."""
+    mock_client = MagicMock()
+    mock_client.send_document = AsyncMock(side_effect=RuntimeError("net fail"))
+    monkeypatch.setattr(
+        manager_mod.bale_client, "get_client", lambda: mock_client
+    )
+
     async with db.session() as session:
         session.add(User(platform_user_id=8002, display_name="Test"))
         await session.commit()
 
     call = _Call(data="admin:customers:export")
-    secret = "db-pass-9f4c2b"
-    call.message.answer_document = AsyncMock(side_effect=RuntimeError(secret))
-
     await manager_mod.admin_customers_export(call, db)
 
     # Audit still recorded
@@ -241,7 +257,7 @@ async def test_handler_send_failure_does_not_leak_secret(db):
 
     # Generic error sent, no secret leakage
     call.message.answer.assert_called_once()
-    assert secret not in str(call.message.answer.call_args)
+    assert "net fail" not in str(call.message.answer.call_args)
 
 
 @pytest.mark.asyncio

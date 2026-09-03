@@ -18,7 +18,7 @@ from typing import Any
 from aiogram import F, Router
 from aiogram.filters import Command, StateFilter
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, FSInputFile, InlineKeyboardMarkup, Message
+from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from app import keyboards as kb
@@ -27,7 +27,7 @@ from app.config import get_settings
 from app.db.engine import SessionManager
 from app.db.models import Order, Product, User
 from app.edit_utils import cleanup_prompt, edit_caption, edit_text, send_prompt, track_prompt
-from app.services import accounts, products, purchase
+from app.services import accounts, bale_client, products, purchase
 from app.states import CustomerSearch, ProductAdd, ProductEdit, RejectReason, TrackingNote
 from app.validation import (
     calculate_package_availability,
@@ -825,18 +825,12 @@ async def admin_customers_export(call: CallbackQuery, db: SessionManager) -> Non
         with tempfile.NamedTemporaryFile(delete=False, suffix=".xlsx") as tmp:
             tmp.write(xlsx_bytes)
             tmp_path = Path(tmp.name)
-        doc = FSInputFile(str(tmp_path), filename="event_coffee_customers.xlsx")
-        if call.message:
-            await call.message.answer_document(
-                document=doc,
-                caption=texts.ADMIN_CUSTOMERS_EXPORT_SUCCESS,
-            )
-        elif call.bot:
-            await call.bot.send_document(
-                chat_id=call.from_user.id,
-                document=doc,
-                caption=texts.ADMIN_CUSTOMERS_EXPORT_SUCCESS,
-            )
+        await bale_client.get_client().send_document(
+            chat_id=call.from_user.id,
+            document=tmp_path,
+            filename="event_coffee_customers.xlsx",
+            caption=texts.ADMIN_CUSTOMERS_EXPORT_SUCCESS,
+        )
     except Exception:
         logger.exception("Admin customer export failed")
         if call.message:

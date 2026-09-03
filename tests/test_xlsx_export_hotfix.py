@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import io
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import openpyxl
 import pytest
-from aiogram.types import FSInputFile
 
 from app.db.models import Order, User
 from app.handlers import manager as manager_mod
@@ -23,7 +22,6 @@ class _Call:
         self.bot = bot or SimpleNamespace(send_document=AsyncMock())
         self.message = SimpleNamespace(
             chat=SimpleNamespace(id=user_id, type="private"),
-            answer_document=AsyncMock(),
             answer=AsyncMock(),
         )
         self.from_user = SimpleNamespace(id=self.user_id, full_name="Admin", username="admin")
@@ -161,8 +159,14 @@ async def test_null_optional_fields_no_crash(db):
 
 
 @pytest.mark.asyncio
-async def test_handler_sends_document_on_success(db):
-    """Admin export handler sends FSInputFile on success."""
+async def test_handler_sends_document_on_success(db, monkeypatch):
+    """Admin export handler sends document via bale_client on success."""
+    mock_client = MagicMock()
+    mock_client.send_document = AsyncMock(return_value={"message_id": 1})
+    monkeypatch.setattr(
+        manager_mod.bale_client, "get_client", lambda: mock_client
+    )
+
     async with db.session() as s:
         s.add(User(platform_user_id=400, display_name="Export Me"))
         await s.commit()
@@ -170,10 +174,9 @@ async def test_handler_sends_document_on_success(db):
     call = _Call(data="admin:customers:export", user_id=111)
     await manager_mod.admin_customers_export(call, db)
 
-    call.message.answer_document.assert_called_once()
-    doc = call.message.answer_document.call_args.kwargs.get("document")
-    assert isinstance(doc, FSInputFile)
-    assert doc.filename.endswith(".xlsx")
+    mock_client.send_document.assert_called_once()
+    _, kwargs = mock_client.send_document.call_args
+    assert kwargs["filename"].endswith(".xlsx")
 
 
 @pytest.mark.asyncio

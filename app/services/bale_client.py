@@ -1,14 +1,16 @@
 """Bale Bot API transport — direct aiohttp client bypassing aiogram.
 
-Plain aiohttp against `{base}/bot{token}/{method}`. JSON body,
-`{ok, result, description, error_code, parameters.retry_after}`.
+Plain aiohttp against `{base}/bot{token}/{method}`. JSON body for most calls,
+multipart/form-data for file uploads (sendDocument).
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Any
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import Any, BinaryIO
 
 import aiohttp
 
@@ -119,6 +121,64 @@ class BaleClient:
 
     async def inquire_transaction(self, transaction_id: str) -> dict:
         return await self._request("inquireTransaction", transaction_id=transaction_id)
+
+    # ---- file uploads (multipart/form-data) ----
+    async def send_document(
+        self,
+        chat_id: int,
+        document: Path | bytes | BinaryIO | AsyncIterator[bytes],
+        filename: str = "document",
+        caption: str | None = None,
+    ) -> dict:
+        """Send a document via multipart/form-data POST (Bale Bot API sendDocument)."""
+        if self._session is None or self._session.closed:
+            self._session = aiohttp.ClientSession(timeout=REQUEST_TIMEOUT)
+        base = self._base
+        if not base.endswith("/bot"):
+            base = f"{base}/bot"
+        url = f"{base}{self._token}/sendDocument"
+
+        # Read Path bytes once (not in loop) to avoid repeated I/O on retry.
+        # ponytail: aiohttp.FormData supports file-like objects directly;
+        # if documents get large, stream instead of buffering.
+        doc_bytes: bytes
+        if isinstance(document, Path):
+            doc_bytes = await asyncio.to_thread(document.read_bytes)
+        elif isinstance(document, bytes):
+            doc_bytes = document
+        else:
+            doc_bytes = await asyncio.to_thread(document.read)
+
+        for attempt in range(1, MAX_ATTEMPTS + 1):
+            form = aiohttp.FormData()
+            form.add_field("chat_id", str(chat_id))
+            form.add_field(
+                "document",
+                doc_bytes,
+                filename=filename,
+                content_type="application/octet-stream",
+            )
+            if caption:
+                form.add_field("caption", caption)
+
+            try:
+                async with self._session.post(url, data=form) as resp:
+                    data = await resp.json()
+            except (TimeoutError, aiohttp.ClientError) as exc:
+                if attempt == MAX_ATTEMPTS:
+                    raise BaleTransportError("sendDocument", type(exc).__name__) from None
+                await asyncio.sleep(2**attempt)
+                continue
+            if data.get("ok"):
+                return data["result"]
+            err = data.get("error_code", 500)
+            desc = data.get("description", "unknown")
+            retry_after = (data.get("parameters") or {}).get("retry_after")
+            if err == 429 and attempt < MAX_ATTEMPTS:
+                await asyncio.sleep(retry_after or 2**attempt)
+                continue
+            raise BaleAPIError(err, desc, retry_after)
+        raise BaleAPIError(500, "unreachable")
 
 
 _client: BaleClient | None = None
