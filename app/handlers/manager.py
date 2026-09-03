@@ -8,6 +8,7 @@ asserts the allowlist as well.
 from __future__ import annotations
 
 import contextlib
+import logging
 from collections.abc import Sequence
 from html import escape
 from typing import Any
@@ -23,7 +24,7 @@ from app import texts
 from app.config import get_settings
 from app.db.engine import SessionManager
 from app.db.models import Order, Product, User
-from app.edit_utils import cleanup_prompt, edit_text, send_prompt, track_prompt
+from app.edit_utils import cleanup_prompt, edit_caption, edit_text, send_prompt, track_prompt
 from app.services import accounts, products, purchase
 from app.states import CustomerSearch, ProductAdd, ProductEdit, RejectReason, TrackingNote
 from app.validation import (
@@ -36,6 +37,8 @@ from app.validation import (
     parse_weight_grams,
     validate_reject_reason,
 )
+
+logger = logging.getLogger(__name__)
 
 router = Router()
 router.message.filter(F.chat.type == "private")
@@ -212,6 +215,15 @@ def _cb_data(call: CallbackQuery) -> list[str]:
 
 async def _deny(call: CallbackQuery) -> None:
     await call.answer(texts.ERROR_NOT_ADMIN, show_alert=True)
+
+
+async def _edit_payment_confirmation(
+    call: CallbackQuery, text: str, markup: InlineKeyboardMarkup | None
+) -> None:
+    if getattr(getattr(call, "message", None), "photo", None):
+        await edit_caption(call, text, markup)
+    else:
+        await edit_text(call, text, markup)
 
 
 @router.message(Command("admin"))
@@ -802,10 +814,12 @@ async def admin_customers_export(call: CallbackQuery, db: SessionManager) -> Non
         await _deny(call)
         return
     await call.answer()
-    async with db.session() as session:
-        xlsx_bytes = await accounts.export_customers_xlsx(session, admin_tg_id=call.from_user.id)
-    doc = BufferedInputFile(xlsx_bytes, filename="event_coffee_customers.xlsx")
     try:
+        async with db.session() as session:
+            xlsx_bytes = await accounts.export_customers_xlsx(
+                session, admin_tg_id=call.from_user.id
+            )
+        doc = BufferedInputFile(xlsx_bytes, filename="event_coffee_customers.xlsx")
         if call.message:
             await call.message.answer_document(
                 document=doc,
@@ -818,6 +832,7 @@ async def admin_customers_export(call: CallbackQuery, db: SessionManager) -> Non
                 caption=texts.ADMIN_CUSTOMERS_EXPORT_SUCCESS,
             )
     except Exception:
+        logger.exception("Admin customer export failed")
         if call.message:
             await call.message.answer(texts.ERROR_GENERIC)
         elif call.bot:
@@ -1045,10 +1060,10 @@ async def admin_pay(call: CallbackQuery, state: FSMContext, db: SessionManager) 
     action = parts[2]
     if action == "app":
         confirm = kb.admin_confirm_keyboard("app", int(parts[3]))
-        await edit_text(call, texts.ADMIN_CONFIRM_APPROVE, confirm)
+        await _edit_payment_confirmation(call, texts.ADMIN_CONFIRM_APPROVE, confirm)
     elif action == "rej":
         confirm = kb.admin_confirm_keyboard("rej", int(parts[3]))
-        await edit_text(call, texts.ADMIN_CONFIRM_REJECT, confirm)
+        await _edit_payment_confirmation(call, texts.ADMIN_CONFIRM_REJECT, confirm)
     elif action == "cancel":
         await edit_text(call, texts.ADMIN_MENU, kb.admin_menu())
     elif action == "final":
@@ -1082,7 +1097,7 @@ async def admin_pay(call: CallbackQuery, state: FSMContext, db: SessionManager) 
             await state.update_data(pending_reject_order_id=oid)
             body = texts.PAYMENT_REJECT_REASON_PROMPT + texts.ADMIN_CANCEL_HINT
             await track_prompt(call, state)
-            await edit_text(call, body, kb=None)
+            await _edit_payment_confirmation(call, body, None)
     await call.answer()
 
 

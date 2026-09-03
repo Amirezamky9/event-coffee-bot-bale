@@ -21,6 +21,7 @@ from aiogram.types import CopyTextButton, InlineKeyboardButton, InlineKeyboardMa
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from app import texts
+from app.config import get_settings
 
 # --- main (customer) menu ---
 MENU_CATALOG = "menu:catalog"
@@ -103,9 +104,9 @@ def product_detail(
 
     # qty row — minus, number, plus (EXACTLY this order)
     kb.row(
-        InlineKeyboardButton(text="➖", callback_data=f"pd:{pid}:{weight}:{max(1, qty - 1)}"),
+        InlineKeyboardButton(text="−", callback_data=f"pd:{pid}:{weight}:{max(1, qty - 1)}"),
         InlineKeyboardButton(text=f"{qty}", callback_data="pd:noop"),
-        InlineKeyboardButton(text="➕", callback_data=f"pd:{pid}:{weight}:{min(max_qty, qty + 1)}"),
+        InlineKeyboardButton(text="+", callback_data=f"pd:{pid}:{weight}:{min(max_qty, qty + 1)}"),
     )
 
     # action rows — each full width on its own row
@@ -236,6 +237,11 @@ def payment_prompt_keyboard(card: str | None = None) -> InlineKeyboardMarkup:
 def payment_choice_keyboard(order_id: int) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     kb.button(text="🏦 کارت به کارت", callback_data=f"payment:c2c:{order_id}")
+    settings = get_settings()
+    token = settings.bale_provider_token
+    has_test_token = token and token.startswith("TEST:")
+    if settings.bale_payment_sandbox or has_test_token:
+        kb.button(text="🏦 پرداخت با کیف پول بله", callback_data=f"payment:native:{order_id}")
     kb.button(text=texts.CANCEL_ACTION, callback_data=PAYMENT_CANCEL)
     kb.adjust(1)
     return kb.as_markup()

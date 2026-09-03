@@ -260,12 +260,23 @@ RECEIPT_SUBMITTED = "✅ <b>موفق</b>\nفیش دریافت شد. در انت�
 NATIVE_PAYMENT_CONFIRMED = (
     "✅ <b>پرداخت با موفقیت تأیید شد.</b>\nسفارش شما ثبت شد و برای آماده‌سازی ارسال می‌شود."
 )
+NATIVE_PAYMENT_ADMIN_NOTIFY = (
+    "🧾 <b>پرداخت بله — سفارش #{order_id}</b>\n"
+    "مبلغ: {total} ریال\n\n"
+    "اقلام:\n{items}\n\n"
+    "نام: {first_name} {last_name}\n"
+    "موبایل: {phone}\n"
+    "کد پستی: {postal_code}\n"
+    "آدرس: {address}"
+)
 
 # Short plain toasts for callback alerts (Telegram alerts cannot render HTML).
 TOAST_ADDED = "✅ به سبد اضافه شد"
 TOAST_REMOVED = "✅ از سبد حذف شد"
 TOAST_EMPTY_CART = "سبد خرید شما خالی است"
 TOAST_PRODUCT_GONE = "این محصول دیگر موجود نیست"
+TOAST_STOCK_UNAVAILABLE = "موجودی کافی برای این سفارش وجود ندارد"
+TOAST_STOCK_SHORTAGE = TOAST_STOCK_UNAVAILABLE + "؛ حداکثر تعداد قابل سفارش: {maximum} بسته"
 
 ERROR_GENERIC = "❌ <b>خطا</b>\nمشکلی پیش آمد. لطفاً دوباره تلاش کنید 🙏"
 ERROR_NOT_ADMIN = "⛔ <b>خطا</b>\nشما دسترسی مدیریت ندارید."

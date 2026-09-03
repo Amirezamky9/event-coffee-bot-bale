@@ -359,4 +359,52 @@ async def test_admin_export_handler_send_document_failure_is_handled_cleanly(db)
     call.message.answer.assert_called_once()
     sent_text = call.message.answer.call_args[0][0]
     assert "خطا" in sent_text
+    assert "دوباره" in sent_text
     assert "Telegram network connection timeout" not in sent_text
+
+
+@pytest.mark.asyncio
+async def test_admin_export_handler_bale_bot_send_success(monkeypatch, db):
+    """Bale callback transport sends the generated document through the bot adapter."""
+    generated = b"representative-xlsx"
+    export = AsyncMock(return_value=generated)
+    monkeypatch.setattr(manager_mod.accounts, "export_customers_xlsx", export)
+
+    bot = SimpleNamespace(send_document=AsyncMock(), send_message=AsyncMock())
+    call = _Call(data="admin:customers:export", user_id=111, bot=bot)
+    call.message = None
+
+    await manager_mod.admin_customers_export(call, db)
+
+    export.assert_awaited_once()
+    bot.send_document.assert_awaited_once()
+    kwargs = bot.send_document.call_args.kwargs
+    assert kwargs["chat_id"] == 111
+    document = kwargs["document"]
+    assert isinstance(document, BufferedInputFile)
+    assert document.filename == "event_coffee_customers.xlsx"
+    assert bot.send_message.await_count == 0
+
+
+@pytest.mark.asyncio
+async def test_admin_export_handler_generation_failure_is_handled_cleanly(monkeypatch, db, caplog):
+    """Workbook/query failures are contained and never expose exception details."""
+    secret = "database password 9f4c2b"
+    monkeypatch.setattr(
+        manager_mod.accounts,
+        "export_customers_xlsx",
+        AsyncMock(side_effect=RuntimeError(secret)),
+    )
+    call = _Call(data="admin:customers:export", user_id=111)
+
+    await manager_mod.admin_customers_export(call, db)
+
+    call.message.answer_document.assert_not_called()
+    call.message.answer.assert_called_once()
+    sent_text = call.message.answer.call_args.args[0]
+    assert "خطا" in sent_text
+    assert "دوباره" in sent_text
+    assert secret not in sent_text
+    # logger.exception() now logs the full traceback for debugging — secret IS in caplog
+    # but must never reach the user via answer_document or answer
+    assert "Admin customer export failed" in caplog.text

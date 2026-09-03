@@ -7,7 +7,7 @@ import asyncio
 import pytest
 from sqlalchemy import func, select
 
-from app.db.models import CartItem, Order, OrderEvent, OrderItem
+from app.db.models import CartItem, Order, OrderEvent, OrderItem, Product
 from app.services import accounts, cart, catalog, checkout
 from app.services.accounts import get_user
 
@@ -286,9 +286,7 @@ async def test_checkout_mixed_active_and_inactive_products_rejected_atomically(
     async with seeded.session() as session:
         products, _, _ = await catalog.public_page(session, 1)
         p_active = products[0]
-        p_inactive = products[1]
-        p_inactive.active = False
-        await session.commit()
+        p_inactive_id = products[1].id
 
         await accounts.upsert_user(session, tg_id=1, username="tester", display_name="Test User")
         await cart.add_or_bump(
@@ -302,11 +300,18 @@ async def test_checkout_mixed_active_and_inactive_products_rejected_atomically(
         await cart.add_or_bump(
             session,
             user_id=1,
-            product_id=p_inactive.id,
+            product_id=p_inactive_id,
             weight="500",
             grind_key="g",
             qty=2,
         )
+        await session.commit()
+
+    async with seeded.session() as session:
+        p_inactive = await session.get(Product, p_inactive_id)
+        assert p_inactive is not None
+        p_inactive.active = False
+        await session.commit()
 
     async with seeded.session() as session:
         with pytest.raises(checkout.ProductUnavailableError):
@@ -334,21 +339,26 @@ async def test_checkout_user_isolation_with_inactive_rejection(seeded):
     succeeds independently without interference."""
     async with seeded.session() as session:
         products, _, _ = await catalog.public_page(session, 1)
-        p1 = products[0]
+        p1_id = products[0].id
         p2 = products[1]
-        p1.active = False
-        await session.commit()
 
         await accounts.upsert_user(session, tg_id=1, username="u1", display_name="User 1")
         await accounts.upsert_user(session, tg_id=2, username="u2", display_name="User 2")
-        # User 1 cart has inactive p1
+        # User 1 cart has p1 before the checkout race deactivates it.
         await cart.add_or_bump(
-            session, user_id=1, product_id=p1.id, weight="250", grind_key="w", qty=1
+            session, user_id=1, product_id=p1_id, weight="250", grind_key="w", qty=1
         )
-        # User 2 cart has active p2 (Arabica: base_price_per_kg=220_000, 500g -> 110_000 * 3)
+        # User 2 cart has active p2 (Arabica: base_price_per_kg=220_000, 1000g -> 220_000 * 3)
         await cart.add_or_bump(
-            session, user_id=2, product_id=p2.id, weight="500", grind_key="g", qty=3
+            session, user_id=2, product_id=p2.id, weight="1000", grind_key="g", qty=3
         )
+        await session.commit()
+
+    async with seeded.session() as session:
+        p1 = await session.get(Product, p1_id)
+        assert p1 is not None
+        p1.active = False
+        await session.commit()
 
     async with seeded.session() as session:
         # User 1 fails
@@ -375,7 +385,7 @@ async def test_checkout_user_isolation_with_inactive_rejection(seeded):
         )
         assert order2.id is not None
         assert order2.user_id == 2
-        assert order2.total == 330_000
+        assert order2.total == 660_000
 
         # User 1 cart preserved, User 2 cart cleared
         assert (

@@ -18,9 +18,16 @@ from app.services import accounts, bale_payment, cart, checkout
 class _Bot:
     def __init__(self) -> None:
         self.invoices: list[dict[str, object]] = []
+        self.messages: list[tuple[int, str]] = []
+
+    async def __call__(self, method: object) -> None:
+        pass
 
     async def send_invoice(self, **kwargs: object) -> None:
         self.invoices.append(kwargs)
+
+    async def send_message(self, chat_id: int, text: str, **kwargs: object) -> None:
+        self.messages.append((chat_id, text))
 
 
 class _Call:
@@ -432,11 +439,23 @@ async def test_native_order_rejects_receipt_resubmit(seeded) -> None:
 
 
 @pytest.mark.asyncio
+async def test_native_resubmit_rejects_malformed_callback(seeded) -> None:
+    state = _State()
+    call = _Call(42, _Bot(), "payment:resubmit:not-an-order")
+
+    await customer.payment_resubmit(call, state, seeded)
+
+    assert call.answers
+    assert call.answers[-1][1]["show_alert"] is True
+    assert await state.get_state() is None
+
+
+@pytest.mark.asyncio
 async def test_successful_payment_confirms_customer_and_clears_state(seeded, monkeypatch) -> None:
     monkeypatch.setattr(
         customer,
         "get_settings",
-        lambda: SimpleNamespace(bale_payment_sandbox=True),
+        lambda: SimpleNamespace(bale_payment_sandbox=True, admin_ids={"66881162"}),
     )
     order = await _order(seeded)
     payload = bale_payment.build_invoice_payload(order.id, order.user_id, "fixednonce")
@@ -482,3 +501,46 @@ async def test_successful_payment_confirms_customer_and_clears_state(seeded, mon
         current = await session.get(Order, order.id)
         assert current is not None and current.status == "paid"
     assert await state.get_state() is None
+
+
+@pytest.mark.asyncio
+async def test_successful_payment_sends_admin_notification(seeded, monkeypatch) -> None:
+    """After verified settlement, admin 66881162 receives order notification."""
+    monkeypatch.setattr(
+        customer,
+        "get_settings",
+        lambda: SimpleNamespace(bale_payment_sandbox=True, admin_ids={"66881162"}),
+    )
+    order = await _order(seeded)
+    payload = bale_payment.build_invoice_payload(order.id, order.user_id, "fixednonce")
+    async with seeded.session() as session:
+        current = await session.get(Order, order.id)
+        assert current is not None
+        current.payment_method = "bale_pay"
+        current.bale_invoice_payload = payload
+        await session.commit()
+
+    gateway = bale_payment.SandboxBalePaymentGateway(
+        {
+            "charge-admin": bale_payment.BaleInquiry(
+                transaction_id="charge-admin",
+                status="paid",
+                user_id=order.user_id,
+                amount=order.total,
+                currency="IRR",
+                order_id=order.id,
+            )
+        }
+    )
+    bot = _Bot()
+    raw = _payment(order.user_id, order.total, payload, "charge-admin")
+    message = raw.model_construct()
+    message.__dict__.update(raw.__dict__)
+    message.__dict__["_bot"] = bot
+    await customer.successful_payment(message, seeded, gateway=gateway)
+
+    # Admin notification sent to 66881162
+    admin_msgs = [m for m in bot.messages if m[0] == 66881162]
+    assert len(admin_msgs) == 1
+    assert f"#{order.id}" in admin_msgs[0][1]
+    assert f"{order.total:,}" in admin_msgs[0][1]

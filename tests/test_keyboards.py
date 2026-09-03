@@ -62,9 +62,9 @@ def test_product_detail_rows_are_explicit(n_weights):
     # qty row: minus, number, plus — EXACTLY this order (no grind row)
     qty_row = rows[n_weight_rows]
     assert len(qty_row) == 3
-    assert qty_row[0].text == "➖"
+    assert qty_row[0].text == "−"
     assert qty_row[1].text == "1"
-    assert qty_row[2].text == "➕"
+    assert qty_row[2].text == "+"
 
     # action row single button; back row single button
     add_row = rows[n_weight_rows + 1]
@@ -93,7 +93,7 @@ def test_product_detail_no_grind_skips_grind_row():
     rows = mark.inline_keyboard
     # weight row(1) → qty row → add row → back row: no grind row
     assert len(rows) == 4
-    assert rows[1][0].text == "➖"
+    assert rows[1][0].text == "−"
 
 
 # --- D1: other keyboards must stay row-stable under growth -------------------

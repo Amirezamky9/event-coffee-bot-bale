@@ -132,6 +132,10 @@ async def commit_order(
                             w_grams = 250
                     if it.qty <= 0:
                         raise ValueError("Item quantity must be positive")
+                    if product.canonical_weights and w_grams not in product.canonical_weights:
+                        raise ProductUnavailableError(
+                            f"Package {w_grams}g is no longer available for product {product.id}"
+                        )
 
                     product_req_grams[it.product_id] += it.qty * w_grams
 
@@ -139,10 +143,18 @@ async def commit_order(
                 for pid, req_grams in product_req_grams.items():
                     product = product_map[pid]
                     if product.available_grams < req_grams:
-                        raise InsufficientStockError(
+                        error = InsufficientStockError(
                             f"Insufficient stock for product '{product.name}': "
                             f"required {req_grams}g, available {product.available_grams}g"
                         )
+                        weights = [
+                            it.weight_grams or 250
+                            for it in cart_rows
+                            if it.product_id == pid
+                        ]
+                        if len(set(weights)) == 1:
+                            error.available_packages = product.available_grams // weights[0]
+                        raise error
 
                 # Drain cart atomically
                 deleted_cart_rows = (
