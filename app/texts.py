@@ -288,8 +288,7 @@ ADMIN_BROADCAST = "📢 ارسال پیام همگانی"
 ADMIN_BROADCAST_PROMPT = (
     "📢 <b>ارسال پیام همگانی</b>\n\n"
     "متن پیام را ارسال کنید:\n"
-    "(پشتیبانی HTML: <b>, <i>, <code>)"
-    + ADMIN_CANCEL_HINT
+    "(پشتیبانی HTML: <b>, <i>, <code>)" + ADMIN_CANCEL_HINT
 )
 ADMIN_BROADCAST_CONFIRM = (
     "📢 <b>تأیید ارسال همگانی</b>\n\n"
@@ -299,10 +298,7 @@ ADMIN_BROADCAST_CONFIRM = (
 ADMIN_BROADCAST_START = "📢 در حال ارسال پیام به {count} کاربر..."
 ADMIN_BROADCAST_PROGRESS = "📢 در حال ارسال... {sent}/{total}"
 ADMIN_BROADCAST_DONE = (
-    "✅ <b>ارسال همگانی تمام شد</b>\n\n"
-    "ارسال‌شده: {sent}\n"
-    "ناموفق: {failed}\n"
-    "مسدود: {blocked}"
+    "✅ <b>ارسال همگانی تمام شد</b>\n\nارسال‌شده: {sent}\nناموفق: {failed}\nمسدود: {blocked}"
 )
 ADMIN_BROADCAST_CANCELLED = "❌ ارسال لغو شد. ارسال‌شده: {sent}"
 ADMIN_BROADCAST_EMPTY = "ℹ️ هیچ کاربری در سیستم ثبت نشده است."

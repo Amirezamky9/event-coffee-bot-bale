@@ -43,9 +43,7 @@ class _Call:
             chat=SimpleNamespace(id=user_id, type="private"),
             answer=AsyncMock(),
         )
-        self.from_user = SimpleNamespace(
-            id=self.user_id, full_name="Admin", username="admin"
-        )
+        self.from_user = SimpleNamespace(id=self.user_id, full_name="Admin", username="admin")
         self.alerts: list = []
         self.edited: list = []
         self.id = "query_test"
@@ -103,11 +101,13 @@ async def test_export_users_with_orders(db):
         session.add_all([u1, u2])
         await session.flush()
 
-        session.add_all([
-            Order(user_id=6001, status="confirmed", total=150_000),
-            Order(user_id=6001, status="shipped", total=200_000),
-            Order(user_id=6002, status="done", total=300_000),
-        ])
+        session.add_all(
+            [
+                Order(user_id=6001, status="confirmed", total=150_000),
+                Order(user_id=6001, status="shipped", total=200_000),
+                Order(user_id=6002, status="done", total=300_000),
+            ]
+        )
         await session.commit()
 
     async with db.session() as session:
@@ -155,11 +155,13 @@ async def test_export_unknown_status_survives(db):
 async def test_export_ordering_is_tg_id_desc(db):
     """Export is ordered by tg_id descending (newest first)."""
     async with db.session() as session:
-        session.add_all([
-            User(platform_user_id=100, display_name="Low ID"),
-            User(platform_user_id=900, display_name="High ID"),
-            User(platform_user_id=500, display_name="Mid ID"),
-        ])
+        session.add_all(
+            [
+                User(platform_user_id=100, display_name="Low ID"),
+                User(platform_user_id=900, display_name="High ID"),
+                User(platform_user_id=500, display_name="Mid ID"),
+            ]
+        )
         await session.commit()
 
     async with db.session() as session:
@@ -179,9 +181,7 @@ async def test_handler_sends_document_on_success(db, monkeypatch):
     """Handler sends document via bale_client.send_document on successful export."""
     mock_client = MagicMock()
     mock_client.send_document = AsyncMock(return_value={"message_id": 1})
-    monkeypatch.setattr(
-        manager_mod.bale_client, "get_client", lambda: mock_client
-    )
+    monkeypatch.setattr(manager_mod.bale_client, "get_client", lambda: mock_client)
 
     async with db.session() as session:
         session.add(User(platform_user_id=8001, display_name="Test"))
@@ -200,6 +200,7 @@ async def test_handler_sends_document_on_success(db, monkeypatch):
 async def test_handler_cleans_up_temp_file(db, monkeypatch):
     """Temp xlsx file is removed after send (no disk leak)."""
     from pathlib import Path as _Path
+
     created_paths: list[_Path] = []
 
     async def _capture_send(chat_id, document, filename, caption=""):
@@ -209,9 +210,7 @@ async def test_handler_cleans_up_temp_file(db, monkeypatch):
 
     mock_client = MagicMock()
     mock_client.send_document = AsyncMock(side_effect=_capture_send)
-    monkeypatch.setattr(
-        manager_mod.bale_client, "get_client", lambda: mock_client
-    )
+    monkeypatch.setattr(manager_mod.bale_client, "get_client", lambda: mock_client)
 
     async with db.session() as session:
         session.add(User(platform_user_id=8003, display_name="TempTest"))
@@ -239,9 +238,7 @@ async def test_handler_send_failure_does_not_leak_secret(db, monkeypatch):
     """Send failure: admin gets generic error, secret not in response."""
     mock_client = MagicMock()
     mock_client.send_document = AsyncMock(side_effect=RuntimeError("net fail"))
-    monkeypatch.setattr(
-        manager_mod.bale_client, "get_client", lambda: mock_client
-    )
+    monkeypatch.setattr(manager_mod.bale_client, "get_client", lambda: mock_client)
 
     async with db.session() as session:
         session.add(User(platform_user_id=8002, display_name="Test"))
@@ -284,6 +281,4 @@ async def test_handler_generation_error_surfaced_not_swallowed(monkeypatch, db, 
 
     # User gets generic error, not the internal exception
     call.message.answer.assert_called_once()
-    assert "simulated DB connection lost" not in str(
-        call.message.answer.call_args
-    )
+    assert "simulated DB connection lost" not in str(call.message.answer.call_args)

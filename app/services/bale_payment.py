@@ -39,8 +39,6 @@ def _bounded_id(value: str) -> int:
     return result
 
 
-
-
 class BalePaymentRejected(ValueError):
     """Raised when Bale data cannot be safely bound to an order."""
 

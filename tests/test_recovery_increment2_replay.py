@@ -34,7 +34,10 @@ class _ReplaySession(BaseSession):
         self._message_id = 100
 
     async def make_request(
-        self, bot: Bot, method: Any, timeout: int | None = None  # noqa: ASYNC109
+        self,
+        bot: Bot,
+        method: Any,
+        timeout: int | None = None,  # noqa: ASYNC109
     ) -> Any:
         self.calls.append((method.__api_method__, method.model_dump(exclude_none=True)))
         if isinstance(method, (AnswerCallbackQuery, DeleteMessage)):
@@ -47,9 +50,7 @@ class _ReplaySession(BaseSession):
                 "chat": {"id": method.chat_id, "type": "private"},
                 "from": {"id": bot.id, "is_bot": True, "first_name": "Replay Bot"},
                 "text": method.text,
-                "reply_markup": (
-                    method.reply_markup.model_dump() if method.reply_markup else None
-                ),
+                "reply_markup": (method.reply_markup.model_dump() if method.reply_markup else None),
             }
         raise AssertionError(f"unexpected Bale method: {method.__api_method__}")
 
@@ -161,21 +162,19 @@ async def test_increment2_replays_bale_owner_flows_through_dispatcher(seeded):
     dp = build_dispatcher(seeded)
 
     await dp.feed_update(bot, _update_message(USER_ID, "/start"))
-    assert any(
-        name == "sendMessage" and call["chat_id"] == USER_ID
-        for name, call in api.calls
-    )
+    assert any(name == "sendMessage" and call["chat_id"] == USER_ID for name, call in api.calls)
     assert any(texts.WELCOME in str(call.get("text")) for _, call in api.calls)
     start_mark = next(
         call["reply_markup"]
         for name, call in api.calls
         if name == "sendMessage" and call["chat_id"] == USER_ID
     )
-    assert {
-        button["callback_data"]
-        for row in start_mark["inline_keyboard"]
-        for button in row
-    } >= {"menu:catalog", "menu:cart", "menu:help", "menu:orders"}
+    assert {button["callback_data"] for row in start_mark["inline_keyboard"] for button in row} >= {
+        "menu:catalog",
+        "menu:cart",
+        "menu:help",
+        "menu:orders",
+    }
 
     async with seeded.session() as session:
         product = (await catalog.public_page(session, 1))[0][0]
@@ -206,9 +205,7 @@ async def test_increment2_replays_bale_owner_flows_through_dispatcher(seeded):
 
     # A callback from another user and a stale ID cannot mutate this cart.
     async with seeded.session() as session:
-        await cart.add_or_bump(
-            session, user_id=USER_ID, product_id=product.id, weight="250", qty=1
-        )
+        await cart.add_or_bump(session, user_id=USER_ID, product_id=product.id, weight="250", qty=1)
         owned_id = await _cart_item_id(seeded, USER_ID)
     await dp.feed_update(bot, _update_callback(OTHER_USER_ID, f"cart:inc:{owned_id}"))
     await dp.feed_update(bot, _update_callback(USER_ID, "cart:dec:999999"))
@@ -233,9 +230,7 @@ async def test_increment2_replays_bale_owner_flows_through_dispatcher(seeded):
     assert await other_ctx.get_state() is None
 
     async with seeded.session() as session:
-        await cart.add_or_bump(
-            session, user_id=USER_ID, product_id=product.id, weight="250", qty=1
-        )
+        await cart.add_or_bump(session, user_id=USER_ID, product_id=product.id, weight="250", qty=1)
     await dp.feed_update(bot, _update_callback(USER_ID, "cart:checkout"))
     ctx = FSMContext(
         storage=empty_state,

@@ -796,9 +796,7 @@ async def admin_block_user(call: CallbackQuery, db: SessionManager) -> None:
     if user is None:
         await edit_text(call, texts.NOT_FOUND, kb.admin_menu())
         return
-    status_line = "\n" + texts.USER_BLOCKED_STATUS.format(
-        rejection_count=user.rejection_count or 0
-    )
+    status_line = "\n" + texts.USER_BLOCKED_STATUS.format(rejection_count=user.rejection_count or 0)
     body = (
         f"👤 مشتری\n"
         f"ID: {user.tg_id}\n"

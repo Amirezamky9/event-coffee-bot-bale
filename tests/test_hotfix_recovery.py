@@ -197,10 +197,14 @@ def _mock_settings(**overrides):
 def test_payment_choice_keyboard_with_sandbox_on():
     from app import keyboards
 
-    with patch.object(keyboards, "get_settings", return_value=_mock_settings(
-        bale_payment_sandbox=True,
-        bale_provider_token="TEST:abc",
-    )):
+    with patch.object(
+        keyboards,
+        "get_settings",
+        return_value=_mock_settings(
+            bale_payment_sandbox=True,
+            bale_provider_token="TEST:abc",
+        ),
+    ):
         mark = keyboards.payment_choice_keyboard(order_id=42)
 
     cb_data = [
@@ -216,10 +220,14 @@ def test_payment_choice_keyboard_with_sandbox_on():
 def test_payment_choice_keyboard_with_sandbox_off():
     from app import keyboards
 
-    with patch.object(keyboards, "get_settings", return_value=_mock_settings(
-        bale_payment_sandbox=False,
-        bale_provider_token="real_token",
-    )):
+    with patch.object(
+        keyboards,
+        "get_settings",
+        return_value=_mock_settings(
+            bale_payment_sandbox=False,
+            bale_provider_token="real_token",
+        ),
+    ):
         mark = keyboards.payment_choice_keyboard(order_id=42)
 
     cb_data = [
@@ -235,10 +243,14 @@ def test_payment_choice_keyboard_with_sandbox_off():
 def test_payment_choice_keyboard_always_has_c2c():
     from app import keyboards
 
-    with patch.object(keyboards, "get_settings", return_value=_mock_settings(
-        bale_payment_sandbox=True,
-        bale_provider_token="TEST:abc",
-    )):
+    with patch.object(
+        keyboards,
+        "get_settings",
+        return_value=_mock_settings(
+            bale_payment_sandbox=True,
+            bale_provider_token="TEST:abc",
+        ),
+    ):
         mark = keyboards.payment_choice_keyboard(order_id=99)
 
     cb_data = [
@@ -279,11 +291,7 @@ def test_cart_view_labels_match_product_detail():
         texts = [btn.text for btn in row]
         if (
             "2" in texts
-            and any(
-                cb and cb.startswith("cart:")
-                for btn in row
-                if (cb := btn.callback_data)
-            )
+            and any(cb and cb.startswith("cart:") for btn in row if (cb := btn.callback_data))
             and "−" in texts
             and "+" in texts
         ):
@@ -293,13 +301,19 @@ def test_cart_view_labels_match_product_detail():
 
 # --- Defect A fix: OR gate for native payment button ---
 
+
 def test_payment_choice_keyboard_shows_native_with_sandbox_only():
     """Native button shows when sandbox=True even without TEST: token."""
     from app import keyboards
-    with patch.object(keyboards, "get_settings", return_value=_mock_settings(
-        bale_payment_sandbox=True,
-        bale_provider_token="real_token_here",
-    )):
+
+    with patch.object(
+        keyboards,
+        "get_settings",
+        return_value=_mock_settings(
+            bale_payment_sandbox=True,
+            bale_provider_token="real_token_here",
+        ),
+    ):
         mark = keyboards.payment_choice_keyboard(order_id=42)
     cb_data = [
         btn.callback_data
@@ -308,14 +322,20 @@ def test_payment_choice_keyboard_shows_native_with_sandbox_only():
         if btn.callback_data is not None
     ]
     assert "payment:native:42" in cb_data
+
 
 def test_payment_choice_keyboard_shows_native_with_test_token_only():
     """Native button shows when token starts with TEST: even with sandbox=False."""
     from app import keyboards
-    with patch.object(keyboards, "get_settings", return_value=_mock_settings(
-        bale_payment_sandbox=False,
-        bale_provider_token="TEST:abc123",
-    )):
+
+    with patch.object(
+        keyboards,
+        "get_settings",
+        return_value=_mock_settings(
+            bale_payment_sandbox=False,
+            bale_provider_token="TEST:abc123",
+        ),
+    ):
         mark = keyboards.payment_choice_keyboard(order_id=42)
     cb_data = [
         btn.callback_data
@@ -325,13 +345,19 @@ def test_payment_choice_keyboard_shows_native_with_test_token_only():
     ]
     assert "payment:native:42" in cb_data
 
+
 def test_payment_choice_keyboard_hides_native_with_no_sandbox_and_real_token():
     """Native button hidden when sandbox=False and token is not TEST: prefixed."""
     from app import keyboards
-    with patch.object(keyboards, "get_settings", return_value=_mock_settings(
-        bale_payment_sandbox=False,
-        bale_provider_token="real_production_token",
-    )):
+
+    with patch.object(
+        keyboards,
+        "get_settings",
+        return_value=_mock_settings(
+            bale_payment_sandbox=False,
+            bale_provider_token="real_production_token",
+        ),
+    ):
         mark = keyboards.payment_choice_keyboard(order_id=42)
     cb_data = [
         btn.callback_data
@@ -341,13 +367,19 @@ def test_payment_choice_keyboard_hides_native_with_no_sandbox_and_real_token():
     ]
     assert "payment:native:42" not in cb_data
 
+
 def test_payment_choice_keyboard_hides_native_with_empty_token():
     """Native button hidden when token is empty string (no crash on startswith)."""
     from app import keyboards
-    with patch.object(keyboards, "get_settings", return_value=_mock_settings(
-        bale_payment_sandbox=False,
-        bale_provider_token="",
-    )):
+
+    with patch.object(
+        keyboards,
+        "get_settings",
+        return_value=_mock_settings(
+            bale_payment_sandbox=False,
+            bale_provider_token="",
+        ),
+    ):
         mark = keyboards.payment_choice_keyboard(order_id=42)
     cb_data = [
         btn.callback_data

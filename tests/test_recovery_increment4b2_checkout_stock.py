@@ -95,7 +95,6 @@ async def test_checkout_shortage_is_visible_and_preserves_cart_after_stock_chang
         )
 
 
-
 @pytest.mark.asyncio
 async def test_checkout_uses_held_and_active_reservation_in_effective_availability(seeded) -> None:
     product = await _product(seeded)
@@ -243,15 +242,11 @@ async def test_customer_checkout_race_final_package_has_one_winner_and_visible_l
         winner = orders[0].user_id
         loser = 306 if winner == 305 else 305
         assert (
-            await session.scalar(
-                select(func.count(CartItem.id)).where(CartItem.user_id == winner)
-            )
+            await session.scalar(select(func.count(CartItem.id)).where(CartItem.user_id == winner))
             == 0
         )
         assert (
-            await session.scalar(
-                select(func.count(CartItem.id)).where(CartItem.user_id == loser)
-            )
+            await session.scalar(select(func.count(CartItem.id)).where(CartItem.user_id == loser))
             == 1
         )
     loser_call = next(call for call in calls if call.user_id == loser)

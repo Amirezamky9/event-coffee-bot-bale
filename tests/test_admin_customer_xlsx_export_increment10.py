@@ -252,9 +252,7 @@ async def test_admin_export_handler_success_and_cleanup(db, monkeypatch):
     """Admin calling export sends document with correct filename and cleans up."""
     mock_client = MagicMock()
     mock_client.send_document = AsyncMock(return_value={"message_id": 1})
-    monkeypatch.setattr(
-        manager_mod.bale_client, "get_client", lambda: mock_client
-    )
+    monkeypatch.setattr(manager_mod.bale_client, "get_client", lambda: mock_client)
 
     async with db.session() as session:
         session.add(User(platform_user_id=1001, display_name="Test Customer", phone="09121111111"))
@@ -341,9 +339,7 @@ async def test_admin_export_handler_send_document_failure_is_handled_cleanly(db,
     mock_client.send_document = AsyncMock(
         side_effect=RuntimeError("Bale network connection timeout")
     )
-    monkeypatch.setattr(
-        manager_mod.bale_client, "get_client", lambda: mock_client
-    )
+    monkeypatch.setattr(manager_mod.bale_client, "get_client", lambda: mock_client)
 
     async with db.session() as session:
         session.add(User(platform_user_id=1001, display_name="Test Customer", phone="09121111111"))
@@ -378,9 +374,7 @@ async def test_admin_export_handler_bale_bot_send_success(monkeypatch, db):
 
     mock_client = MagicMock()
     mock_client.send_document = AsyncMock(return_value={"message_id": 42})
-    monkeypatch.setattr(
-        manager_mod.bale_client, "get_client", lambda: mock_client
-    )
+    monkeypatch.setattr(manager_mod.bale_client, "get_client", lambda: mock_client)
 
     call = _Call(data="admin:customers:export", user_id=111)
 

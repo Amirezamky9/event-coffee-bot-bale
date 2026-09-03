@@ -44,7 +44,10 @@ class _ReplaySession(BaseSession):
         self.photo_message_ids: set[int] = set()
 
     async def make_request(
-        self, bot: Bot, method: Any, timeout: int | None = None  # noqa: ASYNC109
+        self,
+        bot: Bot,
+        method: Any,
+        timeout: int | None = None,  # noqa: ASYNC109
     ) -> Any:
         call = method.model_dump(exclude_none=True)
         self.calls.append((method.__api_method__, call))
@@ -180,9 +183,7 @@ async def _new_order(db: Any, user_id: int) -> Order:
         await accounts.upsert_user(
             session, tg_id=user_id, username=f"u{user_id}", display_name=f"User {user_id}"
         )
-        await cart.add_or_bump(
-            session, user_id=user_id, product_id=product.id, weight="250", qty=1
-        )
+        await cart.add_or_bump(session, user_id=user_id, product_id=product.id, weight="250", qty=1)
         return await checkout.commit_order(
             session,
             user_id=user_id,
@@ -282,7 +283,8 @@ async def test_increment4a_replays_c2c_receipt_and_admin_decisions(seeded, monke
     approved = [
         call
         for name, call in api.calls
-        if name == "sendMessage" and call.get("chat_id") == CUSTOMER_ID
+        if name == "sendMessage"
+        and call.get("chat_id") == CUSTOMER_ID
         and texts.PAYMENT_APPROVED in call.get("text", "")
     ]
     assert len(approved) == 1
@@ -295,9 +297,7 @@ async def test_increment4a_replays_c2c_receipt_and_admin_decisions(seeded, monke
     await rejected_ctx.set_state(Payment.awaiting_receipt)
     await rejected_ctx.update_data(order_id=rejected_order.id, payment_method="c2c")
     await dp.feed_update(bot, _message(OTHER_CUSTOMER_ID, photo=True))
-    await dp.feed_update(
-        bot, _callback(ADMIN_ID, f"admin:pay:rej:{rejected_order.id}", photo=True)
-    )
+    await dp.feed_update(bot, _callback(ADMIN_ID, f"admin:pay:rej:{rejected_order.id}", photo=True))
     await dp.feed_update(
         bot, _callback(ADMIN_ID, f"admin:pay:final:rej:{rejected_order.id}", photo=True)
     )

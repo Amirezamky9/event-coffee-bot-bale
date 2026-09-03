@@ -24,9 +24,7 @@ REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=60, connect=10, sock_read=60)
 
 
 class BaleAPIError(Exception):
-    def __init__(
-        self, error_code: int, description: str, retry_after: int | None = None
-    ):
+    def __init__(self, error_code: int, description: str, retry_after: int | None = None):
         self.error_code = error_code
         self.description = description
         self.retry_after = retry_after
