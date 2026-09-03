@@ -259,6 +259,7 @@ ADMIN_ADD_PRODUCT = "admin:add_product"
 ADMIN_CUSTOMERS = "admin:customers"
 ADMIN_CUSTOMERS_EXPORT = "admin:customers:export"
 ADMIN_ORDERS = "admin:orders"
+ADMIN_BROADCAST = "admin:broadcast"
 
 
 def admin_menu() -> InlineKeyboardMarkup:
@@ -267,7 +268,22 @@ def admin_menu() -> InlineKeyboardMarkup:
     kb.button(text=texts.ADMIN_ADD_PRODUCT, callback_data=ADMIN_ADD_PRODUCT)
     kb.button(text=texts.ADMIN_CUSTOMERS, callback_data=ADMIN_CUSTOMERS)
     kb.button(text=texts.ADMIN_ORDERS, callback_data=ADMIN_ORDERS)
+    kb.button(text=texts.ADMIN_BROADCAST, callback_data=ADMIN_BROADCAST)
     kb.adjust(1)
+    return kb.as_markup()
+
+
+def admin_broadcast_confirm_keyboard() -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.button(text="✅ تأیید و ارسال", callback_data="admin:broadcast:confirm")
+    kb.button(text=texts.ADMIN_CANCEL, callback_data="admin:broadcast:cancel")
+    kb.adjust(2)
+    return kb.as_markup()
+
+
+def admin_broadcast_cancel_keyboard() -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.button(text=texts.ADMIN_CANCEL, callback_data="admin:broadcast:cancel")
     return kb.as_markup()
 
 

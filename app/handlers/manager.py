@@ -7,6 +7,7 @@ asserts the allowlist as well.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import logging
 import tempfile
@@ -20,6 +21,7 @@ from aiogram.filters import Command, StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
+from sqlalchemy import select
 
 from app import keyboards as kb
 from app import texts
@@ -27,8 +29,15 @@ from app.config import get_settings
 from app.db.engine import SessionManager
 from app.db.models import Order, Product, User
 from app.edit_utils import cleanup_prompt, edit_caption, edit_text, send_prompt, track_prompt
-from app.services import accounts, bale_client, products, purchase
-from app.states import CustomerSearch, ProductAdd, ProductEdit, RejectReason, TrackingNote
+from app.services import accounts, bale_client, broadcast, products, purchase
+from app.states import (
+    BroadcastState,
+    CustomerSearch,
+    ProductAdd,
+    ProductEdit,
+    RejectReason,
+    TrackingNote,
+)
 from app.validation import (
     calculate_package_availability,
     calculate_package_price,
@@ -316,7 +325,7 @@ def _order_detail_body(
 # Message-based admin edit/add/status steps: a plain «بازگشت»/«انصراف» cancels
 # the FSM back to the exact admin context (product detail / order detail / menu).
 @router.message(
-    StateFilter(ProductAdd, ProductEdit, RejectReason, TrackingNote),
+    StateFilter(ProductAdd, ProductEdit, RejectReason, TrackingNote, BroadcastState),
     F.text.in_({"بازگشت", "انصراف", "/cancel"}),
 )
 async def admin_cancel_by_text(
@@ -1354,3 +1363,109 @@ async def _notify_customer(
         # Customer may have blocked the bot; notify must not crash the admin flow.
         if bot is not None:
             await bot.send_message(chat_id=order.user_id, text=text, reply_markup=reply_markup)
+
+
+# ── admin broadcast ─────────────────────────────────────────────────────────
+
+
+@router.callback_query(F.data == "admin:broadcast")
+async def admin_broadcast_start(call: CallbackQuery, state: FSMContext) -> None:
+    if not _is_admin(call.from_user.id):
+        await _deny(call)
+        return
+    await state.set_state(BroadcastState.waiting_for_message)
+    await track_prompt(call, state)
+    await edit_text(call, texts.ADMIN_BROADCAST_PROMPT, kb=None)
+
+
+@router.message(StateFilter(BroadcastState.waiting_for_message))
+async def admin_broadcast_receive(message: Message, state: FSMContext, db: SessionManager) -> None:
+    if message.from_user is None or not _is_admin(message.from_user.id):
+        return
+    text = _text_of(message)
+    if not text:
+        await send_prompt(message, state, texts.NAME_EMPTY)
+        return
+    await state.update_data(broadcast_text=text)
+    await state.set_state(BroadcastState.confirming)
+    async with db.session() as session:
+        rows = await session.execute(select(User.tg_id).distinct())
+        count = len(rows.all())
+    await send_prompt(
+        message,
+        state,
+        texts.ADMIN_BROADCAST_CONFIRM.format(count=count, text=escape(text[:200])),
+        reply_markup=kb.admin_broadcast_confirm_keyboard(),
+    )
+
+
+@router.callback_query(F.data == "admin:broadcast:confirm")
+async def admin_broadcast_confirm(
+    call: CallbackQuery, state: FSMContext, db: SessionManager
+) -> None:
+    if not _is_admin(call.from_user.id):
+        await _deny(call)
+        return
+    data = await state.get_data()
+    text = data.get("broadcast_text")
+    if not text:
+        await edit_text(call, texts.ERROR_GENERIC, kb.admin_menu())
+        await state.clear()
+        return
+    await state.clear()
+
+    async with db.session() as session:
+        rows = await session.execute(select(User.tg_id).distinct())
+        user_ids = [row[0] for row in rows.all()]
+
+    if not user_ids:
+        await edit_text(call, texts.ADMIN_BROADCAST_EMPTY, kb.admin_menu())
+        return
+
+    await edit_text(call, texts.ADMIN_BROADCAST_START.format(count=len(user_ids)))
+
+    cancel_event = asyncio.Event()
+    sent_count = 0
+
+    async def _progress(idx: int, total: int) -> None:
+        nonlocal sent_count
+        sent_count = idx
+        with contextlib.suppress(Exception):
+            await call.bot.send_message(
+                chat_id=call.from_user.id,
+                text=texts.ADMIN_BROADCAST_PROGRESS.format(sent=idx, total=total),
+            )
+
+    async with db.session() as session:
+        result = await broadcast.broadcast_text(
+            session,
+            call.bot,
+            text,
+            admin_id=call.from_user.id,
+            cancel_event=cancel_event,
+            progress_callback=_progress,
+        )
+
+    body = texts.ADMIN_BROADCAST_DONE.format(
+        sent=result.sent,
+        failed=result.failed,
+        blocked=result.blocked,
+    )
+    if call.message:
+        with contextlib.suppress(Exception):
+            await call.message.answer(body, reply_markup=kb.admin_menu())
+    else:
+        await call.bot.send_message(
+            chat_id=call.from_user.id,
+            text=body,
+            reply_markup=kb.admin_menu(),
+        )
+
+
+@router.callback_query(F.data == "admin:broadcast:cancel")
+async def admin_broadcast_cancel(call: CallbackQuery, state: FSMContext) -> None:
+    if not _is_admin(call.from_user.id):
+        await _deny(call)
+        return
+    await state.clear()
+    await edit_text(call, texts.FLOW_CANCELLED, kb.admin_menu())
