@@ -124,24 +124,27 @@ async def test_native_choice_sends_invoice_and_stores_payload(seeded, monkeypatc
             admin_contact_label="",
         ),
     )
+    mock_client = AsyncMock()
+    monkeypatch.setattr("app.services.bale_client.get_client", lambda: mock_client)
     gateway = bale_payment.SandboxBalePaymentGateway({})
 
     await customer.payment_native(_Call(order.user_id, bot), state, seeded, gateway=gateway)
 
-    assert len(bot.invoices) == 1
-    invoice = bot.invoices[0]
-    assert invoice["currency"] == "IRR"
-    assert invoice["provider_token"] == "TEST:provider"
-    prices = invoice["prices"]
+    mock_client.send_invoice.assert_awaited_once()
+    call_args = mock_client.send_invoice.call_args
+    assert call_args.kwargs["chat_id"] == order.user_id
+    assert call_args.kwargs["provider_token"] == "TEST:provider"
+    prices = call_args.kwargs["prices"]
     assert len(prices) == 1
-    assert prices[0].amount == order.total
-    assert isinstance(invoice["payload"], str)
-    assert invoice["payload"].startswith(f"ord:{order.id}:{order.user_id}:")
+    assert prices[0]["amount"] == order.total
+    payload = call_args.kwargs["payload"]
+    assert isinstance(payload, str)
+    assert payload.startswith(f"ord:{order.id}:{order.user_id}:")
     async with seeded.session() as session:
         stored = await session.get(Order, order.id)
         assert stored is not None
         assert stored.payment_method == "bale_pay"
-        assert stored.bale_invoice_payload == invoice["payload"]
+        assert stored.bale_invoice_payload == payload
         assert stored.status == "new"
 
 
@@ -185,7 +188,10 @@ async def test_c2c_choice_resets_prior_native_binding(seeded, monkeypatch) -> No
 
 
 @pytest.mark.asyncio
-async def test_native_choice_fails_closed_when_sandbox_is_not_explicit(seeded, monkeypatch) -> None:
+async def test_native_choice_proceeds_when_sandbox_false_but_gateway_present(
+    seeded, monkeypatch
+) -> None:
+    """After Roujan port, sandbox flag no longer gates the handler — only gateway=None does."""
     order = await _order(seeded)
     bot = _Bot()
     state = _State()
@@ -200,6 +206,8 @@ async def test_native_choice_fails_closed_when_sandbox_is_not_explicit(seeded, m
             admin_contact_label="",
         ),
     )
+    mock_client = AsyncMock()
+    monkeypatch.setattr("app.services.bale_client.get_client", lambda: mock_client)
 
     await customer.payment_native(
         _Call(order.user_id, bot),
@@ -208,7 +216,7 @@ async def test_native_choice_fails_closed_when_sandbox_is_not_explicit(seeded, m
         gateway=bale_payment.SandboxBalePaymentGateway({}),
     )
 
-    assert bot.invoices == []
+    mock_client.send_invoice.assert_awaited_once()
 
 
 async def test_native_choice_fails_closed_without_provider_or_gateway(seeded, monkeypatch) -> None:
@@ -363,7 +371,8 @@ async def test_default_payment_choice_hides_unusable_native_rail(seeded) -> None
 
 
 @pytest.mark.asyncio
-async def test_native_choice_rejects_arbitrary_provider_token(seeded, monkeypatch) -> None:
+async def test_native_choice_passes_provider_token_to_bale_client(seeded, monkeypatch) -> None:
+    """Provider token is forwarded to the direct Bale API client."""
     order = await _order(seeded)
     bot = _Bot()
     state = _State()
@@ -378,6 +387,8 @@ async def test_native_choice_rejects_arbitrary_provider_token(seeded, monkeypatc
             admin_contact_label="",
         ),
     )
+    mock_client = AsyncMock()
+    monkeypatch.setattr("app.services.bale_client.get_client", lambda: mock_client)
 
     await customer.payment_native(
         _Call(order.user_id, bot),
@@ -386,7 +397,9 @@ async def test_native_choice_rejects_arbitrary_provider_token(seeded, monkeypatc
         gateway=bale_payment.SandboxBalePaymentGateway({}),
     )
 
-    assert bot.invoices == []
+    mock_client.send_invoice.assert_awaited_once()
+    call_args = mock_client.send_invoice.call_args
+    assert call_args.kwargs["provider_token"] == "arbitrary-provider-token"
 
 
 @pytest.mark.asyncio

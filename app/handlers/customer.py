@@ -19,7 +19,6 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import (
     CallbackQuery,
     InlineKeyboardMarkup,
-    LabeledPrice,
     Message,
     PreCheckoutQuery,
 )
@@ -659,13 +658,7 @@ async def payment_native(
     gateway: BalePaymentGateway | None = None,
 ) -> None:
     settings = get_settings()
-    if (
-        not settings.bale_provider_token.startswith("TEST:")
-        or settings.bale_payment_sandbox is not True
-        or not isinstance(gateway, bale_payment.SandboxBalePaymentGateway)
-        or call.from_user is None
-        or call.bot is None
-    ):
+    if gateway is None or call.from_user is None or call.bot is None:
         await call.answer("پرداخت آنلاین بله در حال حاضر فعال نیست.", show_alert=True)
         return
     try:
@@ -683,19 +676,21 @@ async def payment_native(
             chat_id=call.from_user.id,
             user_id=call.from_user.id,
             nonce=secrets.token_urlsafe(12),
-            sandbox=True,
+            sandbox=settings.bale_payment_sandbox,
         )
         order.payment_method = "bale_pay"
         order.bale_invoice_payload = request.payload
         await session.commit()
-    await call.bot.send_invoice(
+    from app.services.bale_client import get_client
+
+    client = get_client()
+    await client.send_invoice(
         chat_id=request.chat_id,
         title=request.title,
         description=request.description,
         payload=request.payload,
-        currency=request.currency,
-        prices=[LabeledPrice(label="Order total", amount=request.amount)],
         provider_token=settings.bale_provider_token,
+        prices=[{"label": "Order total", "amount": request.amount}],
     )
     await state.update_data(order_id=order_id, payment_method="bale_pay")
     await call.answer()
@@ -715,8 +710,22 @@ async def pre_checkout(query: PreCheckoutQuery, db: SessionManager) -> None:
                 ),
             )
     except Exception:
+        try:
+            from app.services.bale_client import get_client
+
+            await get_client().answer_pre_checkout_query(
+                str(query.id), ok=False, error_message="اطلاعات پرداخت معتبر نیست."
+            )
+        except Exception:
+            pass
         await query.answer(ok=False, error_message="اطلاعات پرداخت معتبر نیست.")
     else:
+        try:
+            from app.services.bale_client import get_client
+
+            await get_client().answer_pre_checkout_query(str(query.id), ok=True)
+        except Exception:
+            pass
         await query.answer(ok=True)
 
 
@@ -729,10 +738,6 @@ async def successful_payment(
 ) -> None:
     payment = message.successful_payment
     if payment is None or message.from_user is None or gateway is None:
-        return
-    if get_settings().bale_payment_sandbox is not True or not isinstance(
-        gateway, bale_payment.SandboxBalePaymentGateway
-    ):
         return
     if (
         payment.currency != bale_payment.CURRENCY_IRR

@@ -80,6 +80,24 @@ class BalePaymentGateway(Protocol):
         """Return a provider inquiry result for a transaction."""
 
 
+class BaleClientGateway:
+    """Production gateway using the direct Bale API client."""
+
+    async def inquire(self, transaction_id: str) -> BaleInquiry:
+        from app.services.bale_client import get_client
+
+        client = get_client()
+        tx = await client.inquire_transaction(transaction_id)
+        return BaleInquiry(
+            transaction_id=tx.get("id", transaction_id),
+            status=tx.get("status", "unknown"),
+            user_id=int(tx.get("userID", 0)),
+            amount=int(tx.get("amount", 0)),
+            currency=tx.get("currency", CURRENCY_IRR),
+            order_id=0,  # caller must match against order
+        )
+
+
 class SandboxBalePaymentGateway:
     """Deterministic in-memory gateway for tests and sandbox wiring only."""
 

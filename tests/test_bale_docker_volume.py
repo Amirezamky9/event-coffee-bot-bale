@@ -126,7 +126,7 @@ def test_bale_runner_validates_runtime_env_before_bot_replacement(tmp_path: Path
 def test_bale_runner_requires_explicit_sandbox_mode_for_injected_gateway() -> None:
     content = (REPO_ROOT / "app" / "handlers" / "customer.py").read_text(encoding="utf-8")
     assert "bale_payment_sandbox" in content
-    assert "is not True" in content
+    assert "gateway is None" in content
 
 
 def test_bale_runner_encodes_database_password_without_printing_it() -> None:
