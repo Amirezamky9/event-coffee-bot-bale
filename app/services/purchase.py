@@ -672,3 +672,42 @@ async def expire_stale_orders(
                 expired_ids.append(order.id)
 
     return expired_ids
+
+
+async def cleanup_old_orders(
+    session: AsyncSession, *, max_age: timedelta = timedelta(days=7)
+) -> list[int]:
+    """Delete cancelled/rejected orders older than *max_age* and their child rows.
+
+    Returns list of deleted order IDs.
+    """
+    cutoff = _utcnow() - max_age
+    old_orders = (
+        await session.scalars(
+            select(Order).where(
+                Order.status.in_(("cancelled", "payment_rejected")),
+                Order.created_at < cutoff,
+            )
+        )
+    ).all()
+    deleted_ids: list[int] = []
+    for order in old_orders:
+        # Delete child rows explicitly before the order (CASCADE should handle
+        # it, but we're explicit per the spec).
+        for model in (
+            AdminReceiptDelivery,
+            PaymentReceipt,
+            BalePaymentTransaction,
+            OrderEvent,
+            OrderItem,
+        ):
+            child_rows = await session.execute(
+                select(model).where(model.order_id == order.id)  # type: ignore[attr-defined]
+            )
+            for row in child_rows.scalars():
+                await session.delete(row)
+        await session.delete(order)
+        deleted_ids.append(order.id)
+    if deleted_ids:
+        await session.commit()
+    return deleted_ids

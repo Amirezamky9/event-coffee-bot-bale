@@ -306,3 +306,11 @@ ADMIN_BROADCAST_DONE = (
 )
 ADMIN_BROADCAST_CANCELLED = "❌ ارسال لغو شد. ارسال‌شده: {sent}"
 ADMIN_BROADCAST_EMPTY = "ℹ️ هیچ کاربری در سیستم ثبت نشده است."
+
+# --- auto-block after 3 rejections ---
+BLOCKED_USER_ORDER = "⛔ حساب شما مسدود شده است. برای پیگیری با پشتیبانی تماس بگیرید."
+USER_BLOCKED_STATUS = "وضعیت: ⛔ مسدود ({rejection_count} رد)"
+USER_UNBLOCK = "🚫 رفع مسدودیت"
+USER_BLOCK = "🔒 مسدود کردن"
+USER_UNBLOCKED = "✅ مسدودیت رفع شد."
+USER_BLOCKED = "✅ کاربر مسدود شد."

@@ -52,6 +52,12 @@ router = Router()
 #   pd:<pid>:<weight>:<qty>
 
 
+async def _check_blocked(session, user_id: int) -> bool:
+    """Return True if user is blocked."""
+    user = await accounts.get_user(session, user_id)
+    return bool(user and user.is_blocked)
+
+
 def _cb_data(call: CallbackQuery) -> list[str]:
     """Split callback payload; the routing filter already matched it non-empty."""
     return (call.data or "").split(":")
@@ -69,6 +75,9 @@ async def on_start(message: Message, state: FSMContext, db: SessionManager) -> N
                 username=message.from_user.username,
                 display_name=message.from_user.full_name,
             )
+            if await _check_blocked(session, message.from_user.id):
+                await message.answer(texts.BLOCKED_USER_ORDER)
+                return
     await message.answer(texts.WELCOME, reply_markup=kb.pad_start())
 
 
@@ -420,6 +429,9 @@ async def checkout_start(call: CallbackQuery, state: FSMContext, db: SessionMana
     if call.from_user is None:
         return
     async with db.session() as session:
+        if await _check_blocked(session, call.from_user.id):
+            await call.answer(texts.BLOCKED_USER_ORDER, show_alert=True)
+            return
         items, total = await cart.list_items(session, call.from_user.id)
         user = await accounts.get_user(session, call.from_user.id)
     if not items:

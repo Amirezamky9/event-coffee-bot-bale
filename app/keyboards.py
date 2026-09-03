@@ -378,7 +378,7 @@ def admin_product_confirm_delete_keyboard(pid: int) -> InlineKeyboardMarkup:
     return kb.as_markup()
 
 
-def admin_customer_detail_keyboard(tg_id: int) -> InlineKeyboardMarkup:
+def admin_customer_detail_keyboard(tg_id: int, is_blocked: bool = False) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     kb.row(
         InlineKeyboardButton(
@@ -386,6 +386,20 @@ def admin_customer_detail_keyboard(tg_id: int) -> InlineKeyboardMarkup:
             callback_data=f"admin:uorders:{tg_id}",
         )
     )
+    if is_blocked:
+        kb.row(
+            InlineKeyboardButton(
+                text=texts.USER_UNBLOCK,
+                callback_data=f"admin:unblock:{tg_id}",
+            )
+        )
+    else:
+        kb.row(
+            InlineKeyboardButton(
+                text=texts.USER_BLOCK,
+                callback_data=f"admin:block:{tg_id}",
+            )
+        )
     kb.row(InlineKeyboardButton(text=texts.BACK_TO_ADMIN_CUSTOMERS, callback_data=ADMIN_CUSTOMERS))
     kb.row(InlineKeyboardButton(text=texts.BACK_ADMIN, callback_data=ADMIN_BACK_MENU))
     return kb.as_markup()

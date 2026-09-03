@@ -61,6 +61,37 @@ async def get_user(session: AsyncSession, tg_id: int) -> User | None:
     return await session.get(User, tg_id)
 
 
+async def increment_rejection(session: AsyncSession, user_id: int) -> int:
+    """Increment rejection_count and block if >= 3. Returns new count."""
+    user = await session.get(User, user_id)
+    if user is None:
+        return 0
+    user.rejection_count = (user.rejection_count or 0) + 1
+    if user.rejection_count >= 3:
+        user.is_blocked = True
+    await session.commit()
+    return user.rejection_count
+
+
+async def reset_rejection(session: AsyncSession, user_id: int) -> None:
+    """Clear rejection_count and is_blocked."""
+    user = await session.get(User, user_id)
+    if user is None:
+        return
+    user.rejection_count = 0
+    user.is_blocked = False
+    await session.commit()
+
+
+async def set_blocked(session: AsyncSession, user_id: int, blocked: bool) -> None:
+    """Set is_blocked directly."""
+    user = await session.get(User, user_id)
+    if user is None:
+        return
+    user.is_blocked = blocked
+    await session.commit()
+
+
 async def update_contact(
     session: AsyncSession,
     tg_id: int,

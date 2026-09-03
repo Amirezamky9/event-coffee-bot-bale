@@ -726,6 +726,11 @@ async def admin_customer_detail(call: CallbackQuery, db: SessionManager) -> None
         if user is None:
             await edit_text(call, texts.NOT_FOUND, kb.admin_menu())
             return
+    status_line = ""
+    if user.is_blocked:
+        status_line = "\n" + texts.USER_BLOCKED_STATUS.format(
+            rejection_count=user.rejection_count or 0
+        )
     body = (
         f"👤 مشتری\n"
         f"ID: {user.tg_id}\n"
@@ -733,9 +738,82 @@ async def admin_customer_detail(call: CallbackQuery, db: SessionManager) -> None
         f"@username: {escape(user.username or '—')}\n"
         f"موبایل: {escape(user.phone or '—')}\n"
         f"کد پستی: {escape(user.postal_code or '—')}\n"
-        f"آدرس: {escape(user.address or '—')}"
+        f"آدرس: {escape(user.address or '—')}{status_line}"
     )
-    await edit_text(call, body, kb.admin_customer_detail_keyboard(tg_id))
+    await edit_text(
+        call, body, kb.admin_customer_detail_keyboard(tg_id, is_blocked=bool(user.is_blocked))
+    )
+
+
+@router.callback_query(F.data.startswith("admin:unblock:"))
+async def admin_unblock_user(call: CallbackQuery, db: SessionManager) -> None:
+    if not _is_admin(call.from_user.id):
+        await _deny(call)
+        return
+    parts = _cb_data(call)
+    if len(parts) < 3 or not parts[2].isdigit():
+        await call.answer(texts.NOT_FOUND, show_alert=True)
+        return
+    tg_id = int(parts[2])
+    async with db.session() as session:
+        await accounts.reset_rejection(session, tg_id)
+        await accounts.set_blocked(session, tg_id, False)
+        user = await session.get(User, tg_id)
+    if user is None:
+        await edit_text(call, texts.NOT_FOUND, kb.admin_menu())
+        return
+    status_line = ""
+    body = (
+        f"👤 مشتری\n"
+        f"ID: {user.tg_id}\n"
+        f"نام: {escape(user.display_name or '—')}\n"
+        f"@username: {escape(user.username or '—')}\n"
+        f"موبایل: {escape(user.phone or '—')}\n"
+        f"کد پستی: {escape(user.postal_code or '—')}\n"
+        f"آدرس: {escape(user.address or '—')}{status_line}"
+    )
+    await edit_text(
+        call,
+        texts.USER_UNBLOCKED + "\n\n" + body,
+        kb.admin_customer_detail_keyboard(tg_id, is_blocked=False),
+    )
+    await call.answer()
+
+
+@router.callback_query(F.data.startswith("admin:block:"))
+async def admin_block_user(call: CallbackQuery, db: SessionManager) -> None:
+    if not _is_admin(call.from_user.id):
+        await _deny(call)
+        return
+    parts = _cb_data(call)
+    if len(parts) < 3 or not parts[2].isdigit():
+        await call.answer(texts.NOT_FOUND, show_alert=True)
+        return
+    tg_id = int(parts[2])
+    async with db.session() as session:
+        await accounts.set_blocked(session, tg_id, True)
+        user = await session.get(User, tg_id)
+    if user is None:
+        await edit_text(call, texts.NOT_FOUND, kb.admin_menu())
+        return
+    status_line = "\n" + texts.USER_BLOCKED_STATUS.format(
+        rejection_count=user.rejection_count or 0
+    )
+    body = (
+        f"👤 مشتری\n"
+        f"ID: {user.tg_id}\n"
+        f"نام: {escape(user.display_name or '—')}\n"
+        f"@username: {escape(user.username or '—')}\n"
+        f"موبایل: {escape(user.phone or '—')}\n"
+        f"کد پستی: {escape(user.postal_code or '—')}\n"
+        f"آدرس: {escape(user.address or '—')}{status_line}"
+    )
+    await edit_text(
+        call,
+        texts.USER_BLOCKED + "\n\n" + body,
+        kb.admin_customer_detail_keyboard(tg_id, is_blocked=True),
+    )
+    await call.answer()
 
 
 @router.callback_query(F.data.startswith("admin:uorders:"))
@@ -1144,6 +1222,7 @@ async def reject_reason(message: Message, state: FSMContext, db: SessionManager)
             await state.clear()
             await message.answer(texts.PAYMENT_ALREADY_HANDLED, reply_markup=kb.admin_menu())
             return
+        await accounts.increment_rejection(session, order.user_id)
     await cleanup_prompt(message, state=state)
     await state.clear()
     await message.answer(texts.REJECT_RECORDED, reply_markup=kb.admin_menu())
