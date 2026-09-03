@@ -9,14 +9,16 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import tempfile
 from collections.abc import Sequence
 from html import escape
+from pathlib import Path
 from typing import Any
 
 from aiogram import F, Router
 from aiogram.filters import Command, StateFilter
 from aiogram.fsm.context import FSMContext
-from aiogram.types import BufferedInputFile, CallbackQuery, InlineKeyboardMarkup, Message
+from aiogram.types import CallbackQuery, FSInputFile, InlineKeyboardMarkup, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from app import keyboards as kb
@@ -814,12 +816,16 @@ async def admin_customers_export(call: CallbackQuery, db: SessionManager) -> Non
         await _deny(call)
         return
     await call.answer()
+    tmp_path: Path | None = None
     try:
         async with db.session() as session:
             xlsx_bytes = await accounts.export_customers_xlsx(
                 session, admin_tg_id=call.from_user.id
             )
-        doc = BufferedInputFile(xlsx_bytes, filename="event_coffee_customers.xlsx")
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".xlsx") as tmp:
+            tmp.write(xlsx_bytes)
+            tmp_path = Path(tmp.name)
+        doc = FSInputFile(str(tmp_path), filename="event_coffee_customers.xlsx")
         if call.message:
             await call.message.answer_document(
                 document=doc,
@@ -837,6 +843,9 @@ async def admin_customers_export(call: CallbackQuery, db: SessionManager) -> Non
             await call.message.answer(texts.ERROR_GENERIC)
         elif call.bot:
             await call.bot.send_message(chat_id=call.from_user.id, text=texts.ERROR_GENERIC)
+    finally:
+        if tmp_path and tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
 
 
 @router.callback_query(F.data == "admin:clist:noop")

@@ -8,12 +8,13 @@ Also validates the handler correctly surfaces (not swallows) generation errors.
 from __future__ import annotations
 
 import io
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import openpyxl
 import pytest
-from aiogram.types import BufferedInputFile
+from aiogram.types import FSInputFile
 from sqlalchemy import select
 
 from app.db.models import AdminAuditEvent, Order, User
@@ -178,7 +179,7 @@ async def test_export_ordering_is_tg_id_desc(db):
 
 @pytest.mark.asyncio
 async def test_handler_sends_document_on_success(db):
-    """Handler sends BufferedInputFile on successful export."""
+    """Handler sends FSInputFile on successful export (Bale disk-backed upload)."""
     async with db.session() as session:
         session.add(User(platform_user_id=8001, display_name="Test"))
         await session.commit()
@@ -188,8 +189,26 @@ async def test_handler_sends_document_on_success(db):
 
     call.message.answer_document.assert_called_once()
     doc = call.message.answer_document.call_args.kwargs.get("document")
-    assert isinstance(doc, BufferedInputFile)
+    assert isinstance(doc, FSInputFile)
     assert doc.filename.endswith(".xlsx")
+
+
+@pytest.mark.asyncio
+async def test_handler_cleans_up_temp_file(db, tmp_path):
+    """Temp xlsx file is removed after send (no disk leak)."""
+    async with db.session() as session:
+        session.add(User(platform_user_id=8003, display_name="TempTest"))
+        await session.commit()
+
+    call = _Call(data="admin:customers:export")
+    await manager_mod.admin_customers_export(call, db)
+
+    call.message.answer_document.assert_called_once()
+    doc = call.message.answer_document.call_args.kwargs.get("document")
+    assert isinstance(doc, FSInputFile)
+    # FSInputFile.path is a str or Path — verify the file no longer exists
+    doc_path = Path(doc.path) if hasattr(doc, 'path') else Path(str(doc.file_path))
+    assert not doc_path.exists(), f"Temp file {doc_path} was not cleaned up"
 
 
 @pytest.mark.asyncio
