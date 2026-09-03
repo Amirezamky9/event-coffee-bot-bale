@@ -21,6 +21,7 @@ from aiogram.types import CopyTextButton, InlineKeyboardButton, InlineKeyboardMa
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from app import texts
+from app.config import get_settings
 
 # --- main (customer) menu ---
 MENU_CATALOG = "menu:catalog"
@@ -103,9 +104,9 @@ def product_detail(
 
     # qty row — minus, number, plus (EXACTLY this order)
     kb.row(
-        InlineKeyboardButton(text="➖", callback_data=f"pd:{pid}:{weight}:{max(1, qty - 1)}"),
+        InlineKeyboardButton(text="−", callback_data=f"pd:{pid}:{weight}:{max(1, qty - 1)}"),
         InlineKeyboardButton(text=f"{qty}", callback_data="pd:noop"),
-        InlineKeyboardButton(text="➕", callback_data=f"pd:{pid}:{weight}:{min(max_qty, qty + 1)}"),
+        InlineKeyboardButton(text="+", callback_data=f"pd:{pid}:{weight}:{min(max_qty, qty + 1)}"),
     )
 
     # action rows — each full width on its own row
@@ -236,6 +237,11 @@ def payment_prompt_keyboard(card: str | None = None) -> InlineKeyboardMarkup:
 def payment_choice_keyboard(order_id: int) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     kb.button(text="🏦 کارت به کارت", callback_data=f"payment:c2c:{order_id}")
+    settings = get_settings()
+    token = settings.bale_provider_token
+    has_test_token = token and token.startswith("TEST:")
+    if settings.bale_payment_sandbox or has_test_token:
+        kb.button(text="🏦 پرداخت با کیف پول بله", callback_data=f"payment:native:{order_id}")
     kb.button(text=texts.CANCEL_ACTION, callback_data=PAYMENT_CANCEL)
     kb.adjust(1)
     return kb.as_markup()
@@ -253,6 +259,7 @@ ADMIN_ADD_PRODUCT = "admin:add_product"
 ADMIN_CUSTOMERS = "admin:customers"
 ADMIN_CUSTOMERS_EXPORT = "admin:customers:export"
 ADMIN_ORDERS = "admin:orders"
+ADMIN_BROADCAST = "admin:broadcast"
 
 
 def admin_menu() -> InlineKeyboardMarkup:
@@ -261,7 +268,22 @@ def admin_menu() -> InlineKeyboardMarkup:
     kb.button(text=texts.ADMIN_ADD_PRODUCT, callback_data=ADMIN_ADD_PRODUCT)
     kb.button(text=texts.ADMIN_CUSTOMERS, callback_data=ADMIN_CUSTOMERS)
     kb.button(text=texts.ADMIN_ORDERS, callback_data=ADMIN_ORDERS)
+    kb.button(text=texts.ADMIN_BROADCAST, callback_data=ADMIN_BROADCAST)
     kb.adjust(1)
+    return kb.as_markup()
+
+
+def admin_broadcast_confirm_keyboard() -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.button(text="✅ تأیید و ارسال", callback_data="admin:broadcast:confirm")
+    kb.button(text=texts.ADMIN_CANCEL, callback_data="admin:broadcast:cancel")
+    kb.adjust(2)
+    return kb.as_markup()
+
+
+def admin_broadcast_cancel_keyboard() -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.button(text=texts.ADMIN_CANCEL, callback_data="admin:broadcast:cancel")
     return kb.as_markup()
 
 
@@ -356,7 +378,7 @@ def admin_product_confirm_delete_keyboard(pid: int) -> InlineKeyboardMarkup:
     return kb.as_markup()
 
 
-def admin_customer_detail_keyboard(tg_id: int) -> InlineKeyboardMarkup:
+def admin_customer_detail_keyboard(tg_id: int, is_blocked: bool = False) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     kb.row(
         InlineKeyboardButton(
@@ -364,6 +386,20 @@ def admin_customer_detail_keyboard(tg_id: int) -> InlineKeyboardMarkup:
             callback_data=f"admin:uorders:{tg_id}",
         )
     )
+    if is_blocked:
+        kb.row(
+            InlineKeyboardButton(
+                text=texts.USER_UNBLOCK,
+                callback_data=f"admin:unblock:{tg_id}",
+            )
+        )
+    else:
+        kb.row(
+            InlineKeyboardButton(
+                text=texts.USER_BLOCK,
+                callback_data=f"admin:block:{tg_id}",
+            )
+        )
     kb.row(InlineKeyboardButton(text=texts.BACK_TO_ADMIN_CUSTOMERS, callback_data=ADMIN_CUSTOMERS))
     kb.row(InlineKeyboardButton(text=texts.BACK_ADMIN, callback_data=ADMIN_BACK_MENU))
     return kb.as_markup()

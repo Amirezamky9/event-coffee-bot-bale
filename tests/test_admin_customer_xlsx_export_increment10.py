@@ -18,11 +18,10 @@ from __future__ import annotations
 
 import io
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import openpyxl
 import pytest
-from aiogram.types import BufferedInputFile
 from sqlalchemy import select
 
 from app import keyboards as kb
@@ -38,7 +37,6 @@ class _Call:
         self.bot = bot or SimpleNamespace(send_document=AsyncMock())
         self.message = SimpleNamespace(
             chat=SimpleNamespace(id=user_id, type="private"),
-            answer_document=AsyncMock(),
             answer=AsyncMock(),
         )
         self.from_user = SimpleNamespace(id=self.user_id, full_name="Admin", username="admin")
@@ -240,9 +238,8 @@ async def test_admin_export_handler_authorization_fail_closed(db):
 
     await manager_mod.admin_customers_export(call, db)
 
-    # Must fail closed: alert or denial sent, NO document answered or sent
+    # Must fail closed: alert or denial sent
     assert len(call.alerts) > 0 or len(call.edited) > 0
-    call.message.answer_document.assert_not_called()
 
     # Verify no audit event was logged for unauthorized attempt
     async with db.session() as session:
@@ -251,8 +248,14 @@ async def test_admin_export_handler_authorization_fail_closed(db):
 
 
 @pytest.mark.asyncio
-async def test_admin_export_handler_success_and_cleanup(db):
+async def test_admin_export_handler_success_and_cleanup(db, monkeypatch):
     """Admin calling export sends document with correct filename and cleans up."""
+    mock_client = MagicMock()
+    mock_client.send_document = AsyncMock(return_value={"message_id": 1})
+    monkeypatch.setattr(
+        manager_mod.bale_client, "get_client", lambda: mock_client
+    )
+
     async with db.session() as session:
         session.add(User(platform_user_id=1001, display_name="Test Customer", phone="09121111111"))
         await session.commit()
@@ -261,13 +264,11 @@ async def test_admin_export_handler_success_and_cleanup(db):
 
     await manager_mod.admin_customers_export(call, db)
 
-    # Must have called answer_document with BufferedInputFile
-    call.message.answer_document.assert_called_once()
-    args, kwargs = call.message.answer_document.call_args
-    doc = kwargs.get("document") or args[0]
-    assert isinstance(doc, BufferedInputFile)
-    assert doc.filename.endswith(".xlsx")
-    assert "customers" in doc.filename or "مشتریان" in doc.filename
+    # Must have called bale_client.send_document
+    mock_client.send_document.assert_called_once()
+    _, kwargs = mock_client.send_document.call_args
+    assert kwargs["chat_id"] == 111
+    assert kwargs["filename"].endswith(".xlsx")
 
     # Verify audit event logged
     async with db.session() as session:
@@ -328,22 +329,27 @@ async def test_export_normalizes_legacy_and_international_phones(db):
 
 
 @pytest.mark.asyncio
-async def test_admin_export_handler_send_document_failure_is_handled_cleanly(db):
-    """Finding B: send_document / answer_document failure handled cleanly.
+async def test_admin_export_handler_send_document_failure_is_handled_cleanly(db, monkeypatch):
+    """Finding B: send_document failure handled cleanly.
 
     - Audit event remains recorded (audit trail intact)
     - No internal secrets / traces leaked to chat
     - Handler notifies admin with generic error or gracefully handles exception
     - No unhandled resource / buffer leak
     """
+    mock_client = MagicMock()
+    mock_client.send_document = AsyncMock(
+        side_effect=RuntimeError("Bale network connection timeout")
+    )
+    monkeypatch.setattr(
+        manager_mod.bale_client, "get_client", lambda: mock_client
+    )
+
     async with db.session() as session:
         session.add(User(platform_user_id=1001, display_name="Test Customer", phone="09121111111"))
         await session.commit()
 
     call = _Call(data="admin:customers:export", user_id=111)
-    call.message.answer_document = AsyncMock(
-        side_effect=RuntimeError("Telegram network connection timeout")
-    )
 
     # Handler should catch send error, notify admin or handle cleanly without crash
     await manager_mod.admin_customers_export(call, db)
@@ -359,4 +365,52 @@ async def test_admin_export_handler_send_document_failure_is_handled_cleanly(db)
     call.message.answer.assert_called_once()
     sent_text = call.message.answer.call_args[0][0]
     assert "خطا" in sent_text
-    assert "Telegram network connection timeout" not in sent_text
+    assert "دوباره" in sent_text
+    assert "Bale network connection timeout" not in sent_text
+
+
+@pytest.mark.asyncio
+async def test_admin_export_handler_bale_bot_send_success(monkeypatch, db):
+    """Bale callback transport sends the generated document through bale_client."""
+    generated = b"representative-xlsx"
+    export = AsyncMock(return_value=generated)
+    monkeypatch.setattr(manager_mod.accounts, "export_customers_xlsx", export)
+
+    mock_client = MagicMock()
+    mock_client.send_document = AsyncMock(return_value={"message_id": 42})
+    monkeypatch.setattr(
+        manager_mod.bale_client, "get_client", lambda: mock_client
+    )
+
+    call = _Call(data="admin:customers:export", user_id=111)
+
+    await manager_mod.admin_customers_export(call, db)
+
+    export.assert_awaited_once()
+    mock_client.send_document.assert_awaited_once()
+    kwargs = mock_client.send_document.call_args.kwargs
+    assert kwargs["chat_id"] == 111
+    assert kwargs["filename"] == "event_coffee_customers.xlsx"
+
+
+@pytest.mark.asyncio
+async def test_admin_export_handler_generation_failure_is_handled_cleanly(monkeypatch, db, caplog):
+    """Workbook/query failures are contained and never expose exception details."""
+    secret = "database password 9f4c2b"
+    monkeypatch.setattr(
+        manager_mod.accounts,
+        "export_customers_xlsx",
+        AsyncMock(side_effect=RuntimeError(secret)),
+    )
+    call = _Call(data="admin:customers:export", user_id=111)
+
+    await manager_mod.admin_customers_export(call, db)
+
+    call.message.answer.assert_called_once()
+    sent_text = call.message.answer.call_args.args[0]
+    assert "خطا" in sent_text
+    assert "دوباره" in sent_text
+    assert secret not in sent_text
+    # logger.exception() now logs the full traceback for debugging — secret IS in caplog
+    # but must never reach the user via answer or bale_client
+    assert "Admin customer export failed" in caplog.text

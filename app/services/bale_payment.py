@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 from dataclasses import dataclass
 from typing import Protocol
@@ -17,6 +18,27 @@ from app.services import purchase
 CURRENCY_IRR = "IRR"
 _MAX_PAYLOAD_BYTES = 128
 _NONCE_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+_MAX_ID_DIGITS = 18
+_SETTLEMENT_LOCKS: dict[tuple[asyncio.AbstractEventLoop, int], asyncio.Lock] = {}
+
+
+def _settlement_lock(order_id: int) -> asyncio.Lock:
+    loop = asyncio.get_running_loop()
+    key = (loop, order_id)
+    if key not in _SETTLEMENT_LOCKS:
+        _SETTLEMENT_LOCKS[key] = asyncio.Lock()
+    return _SETTLEMENT_LOCKS[key]
+
+
+def _bounded_id(value: str) -> int:
+    if not value.isascii() or len(value) > _MAX_ID_DIGITS:
+        raise ValueError("malformed invoice payload")
+    result = int(value)
+    if result <= 0:
+        raise ValueError("malformed invoice payload")
+    return result
+
+
 
 
 class BalePaymentRejected(ValueError):
@@ -58,6 +80,24 @@ class BalePaymentGateway(Protocol):
         """Return a provider inquiry result for a transaction."""
 
 
+class BaleClientGateway:
+    """Production gateway using the direct Bale API client."""
+
+    async def inquire(self, transaction_id: str) -> BaleInquiry:
+        from app.services.bale_client import get_client
+
+        client = get_client()
+        tx = await client.inquire_transaction(transaction_id)
+        return BaleInquiry(
+            transaction_id=tx.get("id", transaction_id),
+            status=tx.get("status", "unknown"),
+            user_id=int(tx.get("userID", 0)),
+            amount=int(tx.get("amount", 0)),
+            currency=tx.get("currency", CURRENCY_IRR),
+            order_id=0,  # caller must match against order
+        )
+
+
 class SandboxBalePaymentGateway:
     """Deterministic in-memory gateway for tests and sandbox wiring only."""
 
@@ -89,7 +129,7 @@ def parse_invoice_payload(payload: str) -> tuple[int, int, str]:
     if len(parts) != 4 or parts[0] != "ord":
         raise ValueError("malformed invoice payload")
     try:
-        order_id, user_id = int(parts[1]), int(parts[2])
+        order_id, user_id = _bounded_id(parts[1]), _bounded_id(parts[2])
     except (TypeError, ValueError) as exc:
         raise ValueError("malformed invoice payload") from exc
     return order_id, user_id, _valid_nonce(parts[3])
@@ -172,8 +212,10 @@ async def settle_payment(
     *,
     invoice_payload: str,
     transaction_id: str,
-    gateway: BalePaymentGateway,
+    gateway: BalePaymentGateway | None = None,
 ) -> Order:
+    if gateway is None:
+        gateway = BaleClientGateway()
     try:
         order_id, payload_user_id, _ = parse_invoice_payload(invoice_payload)
     except ValueError as exc:
@@ -181,52 +223,56 @@ async def settle_payment(
     if not transaction_id or len(transaction_id) > 128:
         raise BalePaymentRejected("invalid transaction")
 
-    existing = await session.scalar(
-        select(BalePaymentTransaction).where(
-            BalePaymentTransaction.transaction_id == transaction_id
+    async with _settlement_lock(order_id):
+        existing = await session.scalar(
+            select(BalePaymentTransaction).where(
+                BalePaymentTransaction.transaction_id == transaction_id
+            )
         )
-    )
-    if existing is not None:
-        if existing.order_id != order_id or existing.status != "paid":
-            raise BalePaymentRejected("transaction replay or conflict")
+        if existing is not None:
+            if existing.order_id != order_id or existing.status != "paid":
+                raise BalePaymentRejected("transaction replay or conflict")
+            order = await session.get(Order, order_id)
+            if order is None or order.status != purchase.STATUS_PAID:
+                raise BalePaymentRejected("transaction state mismatch")
+            return order
+
         order = await session.get(Order, order_id)
-        if order is None or order.status != purchase.STATUS_PAID:
-            raise BalePaymentRejected("transaction state mismatch")
-        return order
+        if order is None or order.user_id != payload_user_id:
+            raise BalePaymentRejected("unknown invoice payload")
+        if order.bale_invoice_payload != invoice_payload:
+            raise BalePaymentRejected("unknown invoice payload")
+        if order.payment_method != "bale_pay":
+            raise BalePaymentRejected("order is not using native payment")
+        if order.status not in ("new", purchase.STATUS_PAID):
+            raise BalePaymentRejected("order already settled or unavailable")
+        inquiry = await gateway.inquire(transaction_id)
+        if (
+            inquiry.transaction_id != transaction_id
+            or inquiry.user_id != order.user_id
+            or inquiry.status.lower() != "paid"
+            or inquiry.amount != order.total
+            or inquiry.currency != CURRENCY_IRR
+        ):
+            raise BalePaymentRejected("inquiry does not match order")
 
-    order = await session.get(Order, order_id)
-    if order is None or order.user_id != payload_user_id:
-        raise BalePaymentRejected("unknown invoice payload")
-    if order.bale_invoice_payload != invoice_payload:
-        raise BalePaymentRejected("unknown invoice payload")
-    if order.payment_method != "bale_pay":
-        raise BalePaymentRejected("order is not using native payment")
-    if order.status != "new":
-        raise BalePaymentRejected("order already settled or unavailable")
-    inquiry = await gateway.inquire(transaction_id)
-    if (
-        inquiry.transaction_id != transaction_id
-        or inquiry.order_id != order.id
-        or inquiry.user_id != order.user_id
-        or inquiry.status.lower() != "paid"
-        or inquiry.amount != order.total
-        or inquiry.currency != CURRENCY_IRR
-    ):
-        raise BalePaymentRejected("inquiry does not match order")
-
-    transaction = BalePaymentTransaction(
-        order_id=order.id,
-        transaction_id=transaction_id,
-        status="paid",
-        amount=inquiry.amount,
-        currency=inquiry.currency,
-        inquiry_status=inquiry.status,
-    )
-    return await purchase.mark_paid(
-        session,
-        order.id,
-        admin_id=order.user_id,
-        actor_type="bale_native",
-        event_note="Bale Native Payment Confirmed",
-        payment_transaction=transaction,
-    )
+        transaction = BalePaymentTransaction(
+            order_id=order.id,
+            transaction_id=transaction_id,
+            status="paid",
+            amount=inquiry.amount,
+            currency=inquiry.currency,
+            inquiry_status=inquiry.status,
+        )
+        if order.status == purchase.STATUS_PAID:
+            session.add(transaction)
+            await session.commit()
+            return order
+        return await purchase.mark_paid(
+            session,
+            order.id,
+            admin_id=order.user_id,
+            actor_type="bale_native",
+            event_note="Bale Native Payment Confirmed",
+            payment_transaction=transaction,
+        )

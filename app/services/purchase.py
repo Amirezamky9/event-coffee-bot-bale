@@ -11,7 +11,7 @@ import asyncio
 import math
 from collections import defaultdict
 from contextlib import AsyncExitStack
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -606,3 +606,108 @@ async def get_order_events(session: AsyncSession, order_id: int) -> list[OrderEv
         )
     ).scalars()
     return list(rows)
+
+
+async def expire_stale_orders(
+    session: AsyncSession, *, max_age: timedelta = timedelta(hours=2)
+) -> list[int]:
+    """Cancel orders stuck in 'new' beyond *max_age* and release their reserved stock.
+
+    Returns list of expired order IDs.
+    """
+    cutoff = _utcnow() - max_age
+    stale = (
+        await session.scalars(
+            select(Order).where(
+                Order.status == "new", Order.created_at < cutoff
+            )
+        )
+    ).all()
+
+    expired_ids: list[int] = []
+    for order in stale:
+        async with _get_order_lock(order.id):
+            order_stmt = select(Order).where(Order.id == order.id)
+            if session.bind and session.bind.dialect.name == "postgresql":
+                order_stmt = order_stmt.with_for_update()
+            order = (await session.scalars(order_stmt)).first()
+            if order is None or order.status != "new":
+                continue
+
+            items = await get_order_items(session, order.id)
+            product_ids = sorted({it.product_id for it in items if it.product_id is not None})
+
+            async with AsyncExitStack() as stack:
+                for pid in product_ids:
+                    await stack.enter_async_context(_get_product_lock(pid))
+
+                stmt = select(Product).where(Product.id.in_(product_ids)).order_by(Product.id)
+                if session.bind and session.bind.dialect.name == "postgresql":
+                    stmt = stmt.with_for_update()
+                prods = (await session.scalars(stmt)).all()
+                prod_map = {p.id: p for p in prods}
+
+                released_grams = 0
+                if order.allocated_grams > 0:
+                    for it in items:
+                        if it.product_id and it.product_id in prod_map:
+                            p = prod_map[it.product_id]
+                            grams = _item_grams(it)
+                            p.order_reserved_grams = max(0, p.order_reserved_grams - grams)
+                    released_grams = order.allocated_grams
+                    order.allocated_grams = 0
+
+                order.status = "cancelled"
+                session.add(
+                    OrderEvent(
+                        order_id=order.id,
+                        event="expired",
+                        actor_type="system",
+                        actor_id=0,
+                        delta_grams=-released_grams,
+                        note=None,
+                    )
+                )
+                await session.commit()
+                expired_ids.append(order.id)
+
+    return expired_ids
+
+
+async def cleanup_old_orders(
+    session: AsyncSession, *, max_age: timedelta = timedelta(days=7)
+) -> list[int]:
+    """Delete cancelled/rejected orders older than *max_age* and their child rows.
+
+    Returns list of deleted order IDs.
+    """
+    cutoff = _utcnow() - max_age
+    old_orders = (
+        await session.scalars(
+            select(Order).where(
+                Order.status.in_(("cancelled", "payment_rejected")),
+                Order.created_at < cutoff,
+            )
+        )
+    ).all()
+    deleted_ids: list[int] = []
+    for order in old_orders:
+        # Delete child rows explicitly before the order (CASCADE should handle
+        # it, but we're explicit per the spec).
+        for model in (
+            AdminReceiptDelivery,
+            PaymentReceipt,
+            BalePaymentTransaction,
+            OrderEvent,
+            OrderItem,
+        ):
+            child_rows = await session.execute(
+                select(model).where(model.order_id == order.id)  # type: ignore[attr-defined]
+            )
+            for row in child_rows.scalars():
+                await session.delete(row)
+        await session.delete(order)
+        deleted_ids.append(order.id)
+    if deleted_ids:
+        await session.commit()
+    return deleted_ids

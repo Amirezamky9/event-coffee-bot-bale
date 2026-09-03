@@ -34,8 +34,9 @@ class Settings(BaseSettings):
     log_level: str = Field(default="INFO")
 
     bale_bot_token: str = ""
-    bale_provider_token: str = ""
+    bale_provider_token: str = "WALLET-TEST-1111111111111111"
     bale_payment_sandbox: bool = False
+    bale_api_base: str = "https://tapi.bale.ai"
     bale_admin_ids: str = ""
     bale_admin_candidate_ids: str = ""
 

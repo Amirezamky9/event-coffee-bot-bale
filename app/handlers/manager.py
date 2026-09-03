@@ -7,25 +7,37 @@ asserts the allowlist as well.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
+import logging
+import tempfile
 from collections.abc import Sequence
 from html import escape
+from pathlib import Path
 from typing import Any
 
 from aiogram import F, Router
 from aiogram.filters import Command, StateFilter
 from aiogram.fsm.context import FSMContext
-from aiogram.types import BufferedInputFile, CallbackQuery, InlineKeyboardMarkup, Message
+from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
+from sqlalchemy import select
 
 from app import keyboards as kb
 from app import texts
 from app.config import get_settings
 from app.db.engine import SessionManager
 from app.db.models import Order, Product, User
-from app.edit_utils import cleanup_prompt, edit_text, send_prompt, track_prompt
-from app.services import accounts, products, purchase
-from app.states import CustomerSearch, ProductAdd, ProductEdit, RejectReason, TrackingNote
+from app.edit_utils import cleanup_prompt, edit_caption, edit_text, send_prompt, track_prompt
+from app.services import accounts, bale_client, broadcast, products, purchase
+from app.states import (
+    BroadcastState,
+    CustomerSearch,
+    ProductAdd,
+    ProductEdit,
+    RejectReason,
+    TrackingNote,
+)
 from app.validation import (
     calculate_package_availability,
     calculate_package_price,
@@ -36,6 +48,8 @@ from app.validation import (
     parse_weight_grams,
     validate_reject_reason,
 )
+
+logger = logging.getLogger(__name__)
 
 router = Router()
 router.message.filter(F.chat.type == "private")
@@ -214,6 +228,15 @@ async def _deny(call: CallbackQuery) -> None:
     await call.answer(texts.ERROR_NOT_ADMIN, show_alert=True)
 
 
+async def _edit_payment_confirmation(
+    call: CallbackQuery, text: str, markup: InlineKeyboardMarkup | None
+) -> None:
+    if getattr(getattr(call, "message", None), "photo", None):
+        await edit_caption(call, text, markup)
+    else:
+        await edit_text(call, text, markup)
+
+
 @router.message(Command("admin"))
 async def admin_entry(message: Message) -> None:
     """Reachable entry to the admin panel (discoverable via /admin)."""
@@ -302,7 +325,7 @@ def _order_detail_body(
 # Message-based admin edit/add/status steps: a plain «بازگشت»/«انصراف» cancels
 # the FSM back to the exact admin context (product detail / order detail / menu).
 @router.message(
-    StateFilter(ProductAdd, ProductEdit, RejectReason, TrackingNote),
+    StateFilter(ProductAdd, ProductEdit, RejectReason, TrackingNote, BroadcastState),
     F.text.in_({"بازگشت", "انصراف", "/cancel"}),
 )
 async def admin_cancel_by_text(
@@ -703,6 +726,11 @@ async def admin_customer_detail(call: CallbackQuery, db: SessionManager) -> None
         if user is None:
             await edit_text(call, texts.NOT_FOUND, kb.admin_menu())
             return
+    status_line = ""
+    if user.is_blocked:
+        status_line = "\n" + texts.USER_BLOCKED_STATUS.format(
+            rejection_count=user.rejection_count or 0
+        )
     body = (
         f"👤 مشتری\n"
         f"ID: {user.tg_id}\n"
@@ -710,9 +738,82 @@ async def admin_customer_detail(call: CallbackQuery, db: SessionManager) -> None
         f"@username: {escape(user.username or '—')}\n"
         f"موبایل: {escape(user.phone or '—')}\n"
         f"کد پستی: {escape(user.postal_code or '—')}\n"
-        f"آدرس: {escape(user.address or '—')}"
+        f"آدرس: {escape(user.address or '—')}{status_line}"
     )
-    await edit_text(call, body, kb.admin_customer_detail_keyboard(tg_id))
+    await edit_text(
+        call, body, kb.admin_customer_detail_keyboard(tg_id, is_blocked=bool(user.is_blocked))
+    )
+
+
+@router.callback_query(F.data.startswith("admin:unblock:"))
+async def admin_unblock_user(call: CallbackQuery, db: SessionManager) -> None:
+    if not _is_admin(call.from_user.id):
+        await _deny(call)
+        return
+    parts = _cb_data(call)
+    if len(parts) < 3 or not parts[2].isdigit():
+        await call.answer(texts.NOT_FOUND, show_alert=True)
+        return
+    tg_id = int(parts[2])
+    async with db.session() as session:
+        await accounts.reset_rejection(session, tg_id)
+        await accounts.set_blocked(session, tg_id, False)
+        user = await session.get(User, tg_id)
+    if user is None:
+        await edit_text(call, texts.NOT_FOUND, kb.admin_menu())
+        return
+    status_line = ""
+    body = (
+        f"👤 مشتری\n"
+        f"ID: {user.tg_id}\n"
+        f"نام: {escape(user.display_name or '—')}\n"
+        f"@username: {escape(user.username or '—')}\n"
+        f"موبایل: {escape(user.phone or '—')}\n"
+        f"کد پستی: {escape(user.postal_code or '—')}\n"
+        f"آدرس: {escape(user.address or '—')}{status_line}"
+    )
+    await edit_text(
+        call,
+        texts.USER_UNBLOCKED + "\n\n" + body,
+        kb.admin_customer_detail_keyboard(tg_id, is_blocked=False),
+    )
+    await call.answer()
+
+
+@router.callback_query(F.data.startswith("admin:block:"))
+async def admin_block_user(call: CallbackQuery, db: SessionManager) -> None:
+    if not _is_admin(call.from_user.id):
+        await _deny(call)
+        return
+    parts = _cb_data(call)
+    if len(parts) < 3 or not parts[2].isdigit():
+        await call.answer(texts.NOT_FOUND, show_alert=True)
+        return
+    tg_id = int(parts[2])
+    async with db.session() as session:
+        await accounts.set_blocked(session, tg_id, True)
+        user = await session.get(User, tg_id)
+    if user is None:
+        await edit_text(call, texts.NOT_FOUND, kb.admin_menu())
+        return
+    status_line = "\n" + texts.USER_BLOCKED_STATUS.format(
+        rejection_count=user.rejection_count or 0
+    )
+    body = (
+        f"👤 مشتری\n"
+        f"ID: {user.tg_id}\n"
+        f"نام: {escape(user.display_name or '—')}\n"
+        f"@username: {escape(user.username or '—')}\n"
+        f"موبایل: {escape(user.phone or '—')}\n"
+        f"کد پستی: {escape(user.postal_code or '—')}\n"
+        f"آدرس: {escape(user.address or '—')}{status_line}"
+    )
+    await edit_text(
+        call,
+        texts.USER_BLOCKED + "\n\n" + body,
+        kb.admin_customer_detail_keyboard(tg_id, is_blocked=True),
+    )
+    await call.answer()
 
 
 @router.callback_query(F.data.startswith("admin:uorders:"))
@@ -802,26 +903,30 @@ async def admin_customers_export(call: CallbackQuery, db: SessionManager) -> Non
         await _deny(call)
         return
     await call.answer()
-    async with db.session() as session:
-        xlsx_bytes = await accounts.export_customers_xlsx(session, admin_tg_id=call.from_user.id)
-    doc = BufferedInputFile(xlsx_bytes, filename="event_coffee_customers.xlsx")
+    tmp_path: Path | None = None
     try:
-        if call.message:
-            await call.message.answer_document(
-                document=doc,
-                caption=texts.ADMIN_CUSTOMERS_EXPORT_SUCCESS,
+        async with db.session() as session:
+            xlsx_bytes = await accounts.export_customers_xlsx(
+                session, admin_tg_id=call.from_user.id
             )
-        elif call.bot:
-            await call.bot.send_document(
-                chat_id=call.from_user.id,
-                document=doc,
-                caption=texts.ADMIN_CUSTOMERS_EXPORT_SUCCESS,
-            )
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".xlsx") as tmp:
+            tmp.write(xlsx_bytes)
+            tmp_path = Path(tmp.name)
+        await bale_client.get_client().send_document(
+            chat_id=call.from_user.id,
+            document=tmp_path,
+            filename="event_coffee_customers.xlsx",
+            caption=texts.ADMIN_CUSTOMERS_EXPORT_SUCCESS,
+        )
     except Exception:
+        logger.exception("Admin customer export failed")
         if call.message:
             await call.message.answer(texts.ERROR_GENERIC)
         elif call.bot:
             await call.bot.send_message(chat_id=call.from_user.id, text=texts.ERROR_GENERIC)
+    finally:
+        if tmp_path and tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
 
 
 @router.callback_query(F.data == "admin:clist:noop")
@@ -1045,10 +1150,10 @@ async def admin_pay(call: CallbackQuery, state: FSMContext, db: SessionManager) 
     action = parts[2]
     if action == "app":
         confirm = kb.admin_confirm_keyboard("app", int(parts[3]))
-        await edit_text(call, texts.ADMIN_CONFIRM_APPROVE, confirm)
+        await _edit_payment_confirmation(call, texts.ADMIN_CONFIRM_APPROVE, confirm)
     elif action == "rej":
         confirm = kb.admin_confirm_keyboard("rej", int(parts[3]))
-        await edit_text(call, texts.ADMIN_CONFIRM_REJECT, confirm)
+        await _edit_payment_confirmation(call, texts.ADMIN_CONFIRM_REJECT, confirm)
     elif action == "cancel":
         await edit_text(call, texts.ADMIN_MENU, kb.admin_menu())
     elif action == "final":
@@ -1082,7 +1187,7 @@ async def admin_pay(call: CallbackQuery, state: FSMContext, db: SessionManager) 
             await state.update_data(pending_reject_order_id=oid)
             body = texts.PAYMENT_REJECT_REASON_PROMPT + texts.ADMIN_CANCEL_HINT
             await track_prompt(call, state)
-            await edit_text(call, body, kb=None)
+            await _edit_payment_confirmation(call, body, None)
     await call.answer()
 
 
@@ -1117,6 +1222,7 @@ async def reject_reason(message: Message, state: FSMContext, db: SessionManager)
             await state.clear()
             await message.answer(texts.PAYMENT_ALREADY_HANDLED, reply_markup=kb.admin_menu())
             return
+        await accounts.increment_rejection(session, order.user_id)
     await cleanup_prompt(message, state=state)
     await state.clear()
     await message.answer(texts.REJECT_RECORDED, reply_markup=kb.admin_menu())
@@ -1336,3 +1442,116 @@ async def _notify_customer(
         # Customer may have blocked the bot; notify must not crash the admin flow.
         if bot is not None:
             await bot.send_message(chat_id=order.user_id, text=text, reply_markup=reply_markup)
+
+
+# ── admin broadcast ─────────────────────────────────────────────────────────
+
+
+@router.callback_query(F.data == "admin:broadcast")
+async def admin_broadcast_start(call: CallbackQuery, state: FSMContext) -> None:
+    if not _is_admin(call.from_user.id):
+        await _deny(call)
+        return
+    await state.set_state(BroadcastState.waiting_for_message)
+    await track_prompt(call, state)
+    await edit_text(call, texts.ADMIN_BROADCAST_PROMPT, kb=None)
+
+
+@router.message(StateFilter(BroadcastState.waiting_for_message))
+async def admin_broadcast_receive(message: Message, state: FSMContext, db: SessionManager) -> None:
+    if message.from_user is None or not _is_admin(message.from_user.id):
+        return
+    text = _text_of(message)
+    if not text:
+        await send_prompt(message, state, texts.NAME_EMPTY)
+        return
+    await state.update_data(broadcast_text=text)
+    await state.set_state(BroadcastState.confirming)
+    async with db.session() as session:
+        rows = await session.execute(select(User.tg_id).distinct())
+        count = len(rows.all())
+    await send_prompt(
+        message,
+        state,
+        texts.ADMIN_BROADCAST_CONFIRM.format(count=count, text=escape(text[:200])),
+        kb.admin_broadcast_confirm_keyboard(),
+    )
+
+
+@router.callback_query(F.data == "admin:broadcast:confirm")
+async def admin_broadcast_confirm(
+    call: CallbackQuery, state: FSMContext, db: SessionManager
+) -> None:
+    if not _is_admin(call.from_user.id):
+        await _deny(call)
+        return
+    data = await state.get_data()
+    text = data.get("broadcast_text")
+    if not text:
+        await edit_text(call, texts.ERROR_GENERIC, kb.admin_menu())
+        await state.clear()
+        return
+    await state.clear()
+
+    async with db.session() as session:
+        rows = await session.execute(select(User.tg_id).distinct())
+        user_ids = [row[0] for row in rows.all()]
+
+    if not user_ids:
+        await edit_text(call, texts.ADMIN_BROADCAST_EMPTY, kb.admin_menu())
+        return
+
+    await edit_text(call, texts.ADMIN_BROADCAST_START.format(count=len(user_ids)))
+
+    cancel_event = asyncio.Event()
+    sent_count = 0
+
+    async def _progress(idx: int, total: int) -> None:
+        nonlocal sent_count
+        sent_count = idx
+        try:
+            await call.bot.send_message(
+                chat_id=call.from_user.id,
+                text=texts.ADMIN_BROADCAST_PROGRESS.format(sent=idx, total=total),
+            )
+        except Exception:
+            logger.exception("broadcast progress update failed for admin %s", call.from_user.id)
+
+    async with db.session() as session:
+        result = await broadcast.broadcast_text(
+            session,
+            call.bot,
+            text,
+            admin_id=call.from_user.id,
+            cancel_event=cancel_event,
+            progress_callback=_progress,
+        )
+
+    body = texts.ADMIN_BROADCAST_DONE.format(
+        sent=result.sent,
+        failed=result.failed,
+        blocked=result.blocked,
+    )
+    if call.message:
+        try:
+            await call.message.answer(body, reply_markup=kb.admin_menu())
+        except Exception:
+            logger.exception("broadcast result message failed for admin %s", call.from_user.id)
+    else:
+        try:
+            await call.bot.send_message(
+                chat_id=call.from_user.id,
+                text=body,
+                reply_markup=kb.admin_menu(),
+            )
+        except Exception:
+            logger.exception("broadcast result message failed for admin %s", call.from_user.id)
+
+
+@router.callback_query(F.data == "admin:broadcast:cancel")
+async def admin_broadcast_cancel(call: CallbackQuery, state: FSMContext) -> None:
+    if not _is_admin(call.from_user.id):
+        await _deny(call)
+        return
+    await state.clear()
+    await edit_text(call, texts.FLOW_CANCELLED, kb.admin_menu())

@@ -52,6 +52,11 @@ class CustomerSearch(StatesGroup):
     awaiting_query = State()
 
 
+class BroadcastState(StatesGroup):
+    waiting_for_message = State()
+    confirming = State()
+
+
 ALL_STATES = [
     Checkout,
     Payment,
@@ -60,4 +65,5 @@ ALL_STATES = [
     ProductAdd,
     ProductEdit,
     CustomerSearch,
+    BroadcastState,
 ]

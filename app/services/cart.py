@@ -9,11 +9,55 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import CartItem, Product
+from app.services import checkout
 from app.validation import calculate_package_price
+
+_DEFAULT_WEIGHT_GRAMS = 250
+
+
+def _product_weight(product: Product, weight: str | None, stored: int | None = None) -> int:
+    if (
+        stored is not None
+        and isinstance(stored, int)
+        and not isinstance(stored, bool)
+        and stored > 0
+    ):
+        return stored
+    try:
+        return int(weight) if weight and weight.strip().isdigit() else _DEFAULT_WEIGHT_GRAMS
+    except Exception:
+        return _DEFAULT_WEIGHT_GRAMS
+
+
+def _validate_product(product: Product | None) -> Product:
+    if product is None or not product.active:
+        raise checkout.ProductUnavailableError("Product is unavailable or inactive")
+    if not product.is_canonical and product.stock_grams <= 0:
+        raise checkout.ProductUnavailableError("Product is an unconfigured legacy product")
+    if not isinstance(product.available_grams, int) or product.available_grams < 0:
+        raise checkout.ProductUnavailableError("Product stock is invalid")
+    return product
+
+
+def _validate_qty(qty: int) -> None:
+    if not isinstance(qty, int) or isinstance(qty, bool) or qty <= 0:
+        raise ValueError("Item quantity must be a positive integer")
+
+
+def _check_stock(product: Product, weight_grams: int, quantity: int) -> None:
+    _validate_qty(quantity)
+    required = weight_grams * quantity
+    if required > product.available_grams:
+        error = checkout.InsufficientStockError(
+            f"Insufficient stock for product '{product.name}': "
+            f"required {required}g, available {product.available_grams}g"
+        )
+        error.available_packages = product.available_grams // weight_grams
+        raise error
 
 
 async def add_or_bump(
@@ -25,10 +69,8 @@ async def add_or_bump(
     qty: int,
     grind_key: str | None = None,  # Legacy parameter (ignored for new items)
 ) -> CartItem:
-    try:
-        weight_grams = int(weight) if weight and weight.strip().isdigit() else 250
-    except Exception:
-        weight_grams = 250
+    _validate_qty(qty)
+    product = _validate_product(await session.get(Product, product_id))
     existing = await session.scalar(
         select(CartItem).where(
             CartItem.user_id == user_id,
@@ -37,10 +79,12 @@ async def add_or_bump(
             CartItem.grind.is_(None),
         )
     )
+    weight_grams = _product_weight(product, weight, existing.weight_grams if existing else None)
+    resulting_qty = (existing.qty if existing is not None else 0) + qty
+    _check_stock(product, weight_grams, resulting_qty)
     if existing is not None:
-        existing.qty = existing.qty + qty
-        if weight_grams:
-            existing.weight_grams = weight_grams
+        existing.qty = resulting_qty
+        existing.weight_grams = weight_grams
         await session.commit()
         return existing
     item = CartItem(
@@ -65,11 +109,16 @@ def _grind_label(gkey: str | None) -> str | None:
 
 
 async def inc(session: AsyncSession, cart_item_id: int, user_id: int) -> None:
-    await session.execute(
-        update(CartItem)
-        .where(CartItem.id == cart_item_id, CartItem.user_id == user_id)
-        .values(qty=CartItem.qty + 1)
+    item = await session.scalar(
+        select(CartItem).where(CartItem.id == cart_item_id, CartItem.user_id == user_id)
     )
+    if item is None:
+        return
+    product = _validate_product(await session.get(Product, item.product_id))
+    weight_grams = _product_weight(product, item.weight, item.weight_grams)
+    _check_stock(product, weight_grams, item.qty + 1)
+    item.qty += 1
+    item.weight_grams = weight_grams
     await session.commit()
 
 

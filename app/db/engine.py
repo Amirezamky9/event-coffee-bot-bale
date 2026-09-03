@@ -148,6 +148,8 @@ class SessionManager:
                     "markup_percent INTEGER DEFAULT 0",
                     "ALTER TABLE users ADD COLUMN IF NOT EXISTS first_name VARCHAR(64)",
                     "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_name VARCHAR(64)",
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS rejection_count INTEGER DEFAULT 0",
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS is_blocked BOOLEAN DEFAULT FALSE",
                     "CREATE INDEX IF NOT EXISTS idx_orders_user_created "
                     "ON orders (user_id, id DESC)",
                     "CREATE INDEX IF NOT EXISTS idx_orders_status_id ON orders (status, id DESC)",
@@ -254,6 +256,8 @@ class SessionManager:
                     "users": [
                         ("first_name", "VARCHAR(64)"),
                         ("last_name", "VARCHAR(64)"),
+                        ("rejection_count", "INTEGER DEFAULT 0"),
+                        ("is_blocked", "BOOLEAN DEFAULT FALSE"),
                     ],
                 }
 

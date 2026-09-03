@@ -260,14 +260,57 @@ RECEIPT_SUBMITTED = "✅ <b>موفق</b>\nفیش دریافت شد. در انت�
 NATIVE_PAYMENT_CONFIRMED = (
     "✅ <b>پرداخت با موفقیت تأیید شد.</b>\nسفارش شما ثبت شد و برای آماده‌سازی ارسال می‌شود."
 )
+NATIVE_PAYMENT_ADMIN_NOTIFY = (
+    "🧾 <b>پرداخت بله — سفارش #{order_id}</b>\n"
+    "مبلغ: {total} ریال\n\n"
+    "اقلام:\n{items}\n\n"
+    "نام: {first_name} {last_name}\n"
+    "موبایل: {phone}\n"
+    "کد پستی: {postal_code}\n"
+    "آدرس: {address}"
+)
 
 # Short plain toasts for callback alerts (Telegram alerts cannot render HTML).
 TOAST_ADDED = "✅ به سبد اضافه شد"
 TOAST_REMOVED = "✅ از سبد حذف شد"
 TOAST_EMPTY_CART = "سبد خرید شما خالی است"
 TOAST_PRODUCT_GONE = "این محصول دیگر موجود نیست"
+TOAST_STOCK_UNAVAILABLE = "موجودی کافی برای این سفارش وجود ندارد"
+TOAST_STOCK_SHORTAGE = TOAST_STOCK_UNAVAILABLE + "؛ حداکثر تعداد قابل سفارش: {maximum} بسته"
 
 ERROR_GENERIC = "❌ <b>خطا</b>\nمشکلی پیش آمد. لطفاً دوباره تلاش کنید 🙏"
 ERROR_NOT_ADMIN = "⛔ <b>خطا</b>\nشما دسترسی مدیریت ندارید."
 NOT_FOUND = "❌ <b>خطا</b>\nموردی یافت نشد."
 RESUBMIT_UNAVAILABLE = "این سفارش برای حساب شما نیست یا دیگر قابل ارسال مجدد نیست."
+
+# --- admin broadcast ---
+ADMIN_BROADCAST = "📢 ارسال پیام همگانی"
+ADMIN_BROADCAST_PROMPT = (
+    "📢 <b>ارسال پیام همگانی</b>\n\n"
+    "متن پیام را ارسال کنید:\n"
+    "(پشتیبانی HTML: <b>, <i>, <code>)"
+    + ADMIN_CANCEL_HINT
+)
+ADMIN_BROADCAST_CONFIRM = (
+    "📢 <b>تأیید ارسال همگانی</b>\n\n"
+    "پیام زیر به <b>{count}</b> کاربر ارسال خواهد شد:\n\n"
+    "———\n{text}\n———"
+)
+ADMIN_BROADCAST_START = "📢 در حال ارسال پیام به {count} کاربر..."
+ADMIN_BROADCAST_PROGRESS = "📢 در حال ارسال... {sent}/{total}"
+ADMIN_BROADCAST_DONE = (
+    "✅ <b>ارسال همگانی تمام شد</b>\n\n"
+    "ارسال‌شده: {sent}\n"
+    "ناموفق: {failed}\n"
+    "مسدود: {blocked}"
+)
+ADMIN_BROADCAST_CANCELLED = "❌ ارسال لغو شد. ارسال‌شده: {sent}"
+ADMIN_BROADCAST_EMPTY = "ℹ️ هیچ کاربری در سیستم ثبت نشده است."
+
+# --- auto-block after 3 rejections ---
+BLOCKED_USER_ORDER = "⛔ حساب شما مسدود شده است. برای پیگیری با پشتیبانی تماس بگیرید."
+USER_BLOCKED_STATUS = "وضعیت: ⛔ مسدود ({rejection_count} رد)"
+USER_UNBLOCK = "🚫 رفع مسدودیت"
+USER_BLOCK = "🔒 مسدود کردن"
+USER_UNBLOCKED = "✅ مسدودیت رفع شد."
+USER_BLOCKED = "✅ کاربر مسدود شد."

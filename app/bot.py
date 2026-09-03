@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+from datetime import timedelta
 
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
@@ -24,6 +25,7 @@ from app.health import (
     UpdateHeartbeatMiddleware,
 )
 from app.logging_setup import setup_logging
+from app.services import purchase
 
 logger = logging.getLogger("app.bot")
 
@@ -84,6 +86,44 @@ async def _run_db_probe_loop(
             break
 
 
+async def _expire_stale_orders_loop(db: SessionManager) -> None:
+    """Cancel orders stuck in 'new' beyond 15 minutes, every 2 minutes."""
+    while True:
+        try:
+            async with db.session() as session:
+                expired = await purchase.expire_stale_orders(
+                    session, max_age=timedelta(minutes=15)
+                )
+            for oid in expired:
+                logger.info("Expired stale order %s", oid)
+        except asyncio.CancelledError:
+            break
+        except Exception:
+            logger.warning("expire_stale_orders failed", exc_info=True)
+        try:
+            await asyncio.sleep(120)
+        except asyncio.CancelledError:
+            break
+
+
+async def _cleanup_old_orders_loop(db: SessionManager) -> None:
+    """Delete cancelled/rejected orders older than 7 days, once on startup then every 24h."""
+    while True:
+        try:
+            async with db.session() as session:
+                deleted = await purchase.cleanup_old_orders(session)
+            for oid in deleted:
+                logger.info("Cleaned up old order %s", oid)
+        except asyncio.CancelledError:
+            break
+        except Exception:
+            logger.warning("cleanup_old_orders failed", exc_info=True)
+        try:
+            await asyncio.sleep(86400)
+        except asyncio.CancelledError:
+            break
+
+
 async def _start_bot_and_health(settings: Settings) -> None:
     collector = HeartbeatCollector()
 
@@ -104,6 +144,8 @@ async def _start_bot_and_health(settings: Settings) -> None:
 
     health_server: HealthServer | None = None
     probe_task: asyncio.Task[None] | None = None
+    expire_task: asyncio.Task[None] | None = None
+    cleanup_task: asyncio.Task[None] | None = None
 
     if settings.health_probe_enabled:
         health_server = HealthServer(
@@ -114,14 +156,18 @@ async def _start_bot_and_health(settings: Settings) -> None:
         await health_server.start()
         probe_task = asyncio.create_task(_run_db_probe_loop(db, collector))
 
+    expire_task = asyncio.create_task(_expire_stale_orders_loop(db))
+    cleanup_task = asyncio.create_task(_cleanup_old_orders_loop(db))
+
     logger.info("Starting Bale Bot polling...")
     try:
         await dp.start_polling(bot)
     finally:
-        if probe_task:
-            probe_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await probe_task
+        for task in (expire_task, cleanup_task, probe_task):
+            if task:
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
         if health_server:
             await health_server.stop()
         await db.close()

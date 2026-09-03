@@ -8,10 +8,13 @@ new message only when Telegram refuses the edit (media↔text transitions or
 from __future__ import annotations
 
 import contextlib
+import logging
 from typing import Any, cast
 
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
+
+logger = logging.getLogger(__name__)
 
 _NOT_MODIFIED = "message is not modified"
 PROMPT_KEY = "active_prompt_id"
@@ -56,26 +59,49 @@ async def safe_answer(call: CallbackQuery) -> None:
         await call.answer()
 
 
+async def _edit_text(
+    call: CallbackQuery,
+    text: str,
+    kb: InlineKeyboardMarkup | None = None,
+    *,
+    answer: bool,
+    **kwargs: Any,
+) -> None:
+    msg = _editable(call)
+    if msg is None:
+        if answer:
+            await safe_answer(call)
+        return
+    try:
+        await msg.edit_text(text, reply_markup=kb, **kwargs)
+    except TelegramBadRequest as exc:
+        if _NOT_MODIFIED in (exc.message or "").lower():
+            if answer:
+                await safe_answer(call)
+            return
+        await msg.answer(text, reply_markup=kb, **kwargs)
+    except Exception:
+        await msg.answer(text, reply_markup=kb, **kwargs)
+    if answer:
+        await safe_answer(call)
+
+
 async def edit_text(
     call: CallbackQuery,
     text: str,
     kb: InlineKeyboardMarkup | None = None,
     **kwargs: Any,
 ) -> None:
-    msg = _editable(call)
-    if msg is None:
-        await safe_answer(call)
-        return
-    try:
-        await msg.edit_text(text, reply_markup=kb, **kwargs)
-    except TelegramBadRequest as exc:
-        if _NOT_MODIFIED in (exc.message or "").lower():
-            await safe_answer(call)
-            return
-        await msg.answer(text, reply_markup=kb, **kwargs)
-    except Exception:
-        await msg.answer(text, reply_markup=kb, **kwargs)
-    await safe_answer(call)
+    await _edit_text(call, text, kb, answer=True, **kwargs)
+
+
+async def edit_text_without_answer(
+    call: CallbackQuery,
+    text: str,
+    kb: InlineKeyboardMarkup | None = None,
+    **kwargs: Any,
+) -> None:
+    await _edit_text(call, text, kb, answer=False, **kwargs)
 
 
 async def edit_caption(
@@ -180,6 +206,7 @@ async def send_prompt(
     try:
         sent = await message.answer(text, reply_markup=kb, **kwargs)
     except Exception:
+        logger.exception("send_prompt failed for chat_id=%s", chat_id)
         return None
     if sent is not None and getattr(sent, "message_id", None) is not None and state is not None:
         with contextlib.suppress(Exception):

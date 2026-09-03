@@ -19,7 +19,6 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import (
     CallbackQuery,
     InlineKeyboardMarkup,
-    LabeledPrice,
     Message,
     PreCheckoutQuery,
 )
@@ -29,10 +28,15 @@ from app import texts
 from app.config import get_settings
 from app.db.engine import SessionManager
 from app.db.models import Order, PaymentReceipt, Product, User
-from app.edit_utils import cleanup_prompt, edit_text, send_prompt, track_prompt
+from app.edit_utils import (
+    cleanup_prompt,
+    edit_text,
+    edit_text_without_answer,
+    send_prompt,
+    track_prompt,
+)
 from app.keyboards import product_detail
 from app.services import accounts, bale_payment, cart, catalog, checkout, purchase
-from app.services.bale_payment import BalePaymentGateway
 from app.states import Checkout, Payment
 from app.validation import (
     calculate_package_price,
@@ -46,6 +50,12 @@ router = Router()
 
 # Pending product selection lives in callback data as:
 #   pd:<pid>:<weight>:<qty>
+
+
+async def _check_blocked(session, user_id: int) -> bool:
+    """Return True if user is blocked."""
+    user = await accounts.get_user(session, user_id)
+    return bool(user and user.is_blocked)
 
 
 def _cb_data(call: CallbackQuery) -> list[str]:
@@ -65,6 +75,9 @@ async def on_start(message: Message, state: FSMContext, db: SessionManager) -> N
                 username=message.from_user.username,
                 display_name=message.from_user.full_name,
             )
+            if await _check_blocked(session, message.from_user.id):
+                await message.answer(texts.BLOCKED_USER_ORDER)
+                return
     await message.answer(texts.WELCOME, reply_markup=kb.pad_start())
 
 
@@ -136,7 +149,7 @@ async def catalog_noop(call: CallbackQuery) -> None:
 
 # ------------------------------------------------------------- product detail
 @router.callback_query(F.data.startswith("product:view:"))
-async def product_view(call: CallbackQuery, db: SessionManager) -> None:
+async def product_view(call: CallbackQuery, db: SessionManager, state: FSMContext) -> None:
     if call.data is None:
         return
     pid = int(call.data.split(":")[2])
@@ -151,7 +164,7 @@ async def product_view(call: CallbackQuery, db: SessionManager) -> None:
     caption = _product_caption(product, weight, qty)
     mark = product_detail(pid, weights, weight, qty)
     if product.image_url:
-        await _send_photo_or_text(call, product.image_url, caption, mark)
+        await _send_photo_or_text(call, state, product.image_url, caption, mark)
     else:
         await edit_text(call, caption, mark)
     await call.answer()
@@ -201,32 +214,42 @@ async def product_select(call: CallbackQuery, db: SessionManager) -> None:
         return
     caption = _product_caption(product, weight, qty)
     mark = product_detail(pid, product.weight_variants or [], weight, qty)
-    if product.image_url:
-        msg = call.message
-        if isinstance(msg, Message):
-            try:
-                await msg.edit_caption(caption=caption, reply_markup=mark)
-                await call.answer()
-                return
-            except Exception:
-                pass
-        await edit_text(call, caption, mark)
-    else:
-        await edit_text(call, caption, mark)
+    # The product card's text rides on a plain text message (Bale cannot edit a
+    # photo message's caption), so call.message is always editable text.
+    await edit_text(call, caption, mark)
     await call.answer()
 
 
 async def _send_photo_or_text(
     call: CallbackQuery,
+    state: FSMContext,
     url: str,
     caption: str,
     mark: InlineKeyboardMarkup,
 ) -> None:
+    """Split a product card into photo message + editable text message.
+
+    Bale cannot edit a photo message's caption, so the caption/buttons ride on
+    a separate text message; the photo's message_id is tracked in FSM state so
+    navigation can delete it later.
+    """
     msg = call.message
     if not isinstance(msg, Message):
         return
+    chat_id = msg.chat.id
     try:
-        await msg.answer_photo(photo=url, caption=caption, reply_markup=mark)
+        from app.services.bale_client import get_client
+
+        result = await get_client().send_photo(chat_id, url)
+        photo_msg_id = result.get("message_id")
+        if photo_msg_id:
+            await state.update_data(_product_photo_msg_id=photo_msg_id)
+    except Exception:
+        # Photo failed — fall back to text only.
+        await edit_text(call, caption, mark)
+        return
+    try:
+        await msg.answer(caption, reply_markup=mark)
     except Exception:
         await edit_text(call, caption, mark)
     else:
@@ -234,14 +257,33 @@ async def _send_photo_or_text(
             await msg.delete()
 
 
+async def _cleanup_photo_msg(state: FSMContext, call: CallbackQuery) -> None:
+    """Delete the tracked product photo message if present.
+
+    The photo is a separate message (its caption isn't editable on Bale), so it
+    must be dropped when leaving the product card.
+    """
+    data = await state.get_data()
+    photo_msg_id = data.pop("_product_photo_msg_id", None)
+    if photo_msg_id and isinstance(call.message, Message):
+        msg = call.message
+        bot = msg.bot
+        if bot:
+            with contextlib.suppress(Exception):
+                await bot.delete_message(msg.chat.id, photo_msg_id)
+    await state.update_data(_product_photo_msg_id=None)
+
+
 # ------------------------------------------------------------------------ nav
 @router.callback_query(F.data == kb.BACK_CATALOG)
-async def nav_back_catalog(call: CallbackQuery, db: SessionManager) -> None:
+async def nav_back_catalog(call: CallbackQuery, db: SessionManager, state: FSMContext) -> None:
+    await _cleanup_photo_msg(state, call)
     await show_catalog(call, db)
 
 
 @router.callback_query(F.data == kb.BACK_HOME)
 async def nav_back_home(call: CallbackQuery, state: FSMContext) -> None:
+    await _cleanup_photo_msg(state, call)
     await state.clear()
     await edit_text(call, texts.WELCOME, kb.pad_start())
 
@@ -254,14 +296,19 @@ async def cart_add(call: CallbackQuery, db: SessionManager, state: FSMContext) -
     pid = int(parts[2])
     weight = parts[3] or None
     qty = max(1, int(parts[5])) if len(parts) >= 6 else max(1, int(parts[4]))
-    async with db.session() as session:
-        await cart.add_or_bump(
-            session,
-            user_id=call.from_user.id,
-            product_id=pid,
-            weight=weight,
-            qty=qty,
-        )
+    try:
+        async with db.session() as session:
+            await cart.add_or_bump(
+                session,
+                user_id=call.from_user.id,
+                product_id=pid,
+                weight=weight,
+                qty=qty,
+            )
+    except checkout.InsufficientStockError:
+        await call.answer(texts.TOAST_STOCK_UNAVAILABLE, show_alert=True)
+        return
+    await _cleanup_photo_msg(state, call)
     await call.answer(texts.TOAST_ADDED)
     await _render_cart(call, db)
 
@@ -282,8 +329,16 @@ async def show_help(call: CallbackQuery) -> None:
 @router.callback_query(F.data.startswith("cart:inc:"))
 async def cart_inc(call: CallbackQuery, db: SessionManager) -> None:
     item_id = int(_cb_data(call)[2])
-    async with db.session() as session:
-        await cart.inc(session, item_id, call.from_user.id)
+    try:
+        async with db.session() as session:
+            await cart.inc(session, item_id, call.from_user.id)
+    except checkout.InsufficientStockError as exc:
+        maximum = getattr(exc, "available_packages", None)
+        message = texts.TOAST_STOCK_UNAVAILABLE
+        if isinstance(maximum, int):
+            message = texts.TOAST_STOCK_SHORTAGE.format(maximum=maximum)
+        await call.answer(message, show_alert=True)
+        return
     await _render_cart(call, db)
 
 
@@ -299,9 +354,14 @@ async def cart_dec(call: CallbackQuery, db: SessionManager) -> None:
 async def cart_rem(call: CallbackQuery, db: SessionManager) -> None:
     item_id = int(_cb_data(call)[2])
     async with db.session() as session:
+        items_before, _ = await cart.list_items(session, call.from_user.id)
+        if not any(item["id"] == item_id for item in items_before):
+            await call.answer(texts.ERROR_GENERIC, show_alert=True)
+            await _render_cart(call, db, answer=False)
+            return
         await cart.remove(session, item_id, call.from_user.id)
     await call.answer(texts.TOAST_REMOVED)
-    await _render_cart(call, db)
+    await _render_cart(call, db, answer=False)
 
 
 @router.callback_query(F.data.startswith("cart:noop"))
@@ -335,17 +395,22 @@ def _cart_line(it: dict[str, Any]) -> str:
     )
 
 
-async def _render_cart(call: CallbackQuery, db: SessionManager) -> None:
+async def _render_cart(
+    call: CallbackQuery, db: SessionManager, *, answer: bool = True
+) -> None:
     async with db.session() as session:
         items, total = await cart.list_items(session, call.from_user.id)
     if not items:
-        await call.answer(texts.TOAST_EMPTY_CART)
-        await edit_text(call, texts.EMPTY_CART, kb.cart_view([], 0, empty=True))
+        if answer:
+            await call.answer(texts.TOAST_EMPTY_CART)
+        render = edit_text if answer else edit_text_without_answer
+        await render(call, texts.EMPTY_CART, kb.cart_view([], 0, empty=True))
         return
     lines = [_cart_line(it) for it in items]
     total_text = texts.CART_TOTAL.format(total=f"{total:,}")
     body = texts.CART_TITLE + "\n\n" + "\n".join(lines) + f"\n\n{total_text}"
-    await edit_text(call, body, kb.cart_view(items, total, empty=False))
+    render = edit_text if answer else edit_text_without_answer
+    await render(call, body, kb.cart_view(items, total, empty=False))
 
 
 # -------------------------------------------------------------------- checkout
@@ -394,6 +459,9 @@ async def checkout_start(call: CallbackQuery, state: FSMContext, db: SessionMana
     if call.from_user is None:
         return
     async with db.session() as session:
+        if await _check_blocked(session, call.from_user.id):
+            await call.answer(texts.BLOCKED_USER_ORDER, show_alert=True)
+            return
         items, total = await cart.list_items(session, call.from_user.id)
         user = await accounts.get_user(session, call.from_user.id)
     if not items:
@@ -576,6 +644,13 @@ async def checkout_confirm(call: CallbackQuery, state: FSMContext, db: SessionMa
             await state.clear()
             await _render_cart(call, db)
             return
+        except checkout.InsufficientStockError as exc:
+            maximum = getattr(exc, "available_packages", None)
+            message = texts.TOAST_STOCK_UNAVAILABLE
+            if isinstance(maximum, int):
+                message = texts.TOAST_STOCK_SHORTAGE.format(maximum=maximum)
+            await call.answer(message, show_alert=True)
+            return
     await state.clear()
     pay_text = (
         f"{texts.ORDER_SAVED}\n{texts.ORDER_TOTAL_LINE.format(total=order.total)}\n\n"
@@ -621,17 +696,10 @@ async def payment_native(
     call: CallbackQuery,
     state: FSMContext,
     db: SessionManager,
-    gateway: BalePaymentGateway | None = None,
 ) -> None:
     settings = get_settings()
-    if (
-        not settings.bale_provider_token.startswith("TEST:")
-        or settings.bale_payment_sandbox is not True
-        or not isinstance(gateway, bale_payment.SandboxBalePaymentGateway)
-        or call.from_user is None
-        or call.bot is None
-    ):
-        await call.answer("پرداخت آنلاین بله در حال حاضر فعال نیست.", show_alert=True)
+    if call.from_user is None or call.bot is None:
+        await call.answer(texts.ERROR_GENERIC, show_alert=True)
         return
     try:
         order_id = int(_cb_data(call)[2])
@@ -648,19 +716,21 @@ async def payment_native(
             chat_id=call.from_user.id,
             user_id=call.from_user.id,
             nonce=secrets.token_urlsafe(12),
-            sandbox=True,
+            sandbox=settings.bale_payment_sandbox,
         )
         order.payment_method = "bale_pay"
         order.bale_invoice_payload = request.payload
         await session.commit()
-    await call.bot.send_invoice(
+    from app.services.bale_client import get_client
+
+    client = get_client()
+    await client.send_invoice(
         chat_id=request.chat_id,
         title=request.title,
         description=request.description,
         payload=request.payload,
-        currency=request.currency,
-        prices=[LabeledPrice(label="Order total", amount=request.amount)],
         provider_token=settings.bale_provider_token,
+        prices=[{"label": "Order total", "amount": request.amount}],
     )
     await state.update_data(order_id=order_id, payment_method="bale_pay")
     await call.answer()
@@ -680,8 +750,22 @@ async def pre_checkout(query: PreCheckoutQuery, db: SessionManager) -> None:
                 ),
             )
     except Exception:
+        try:
+            from app.services.bale_client import get_client
+
+            await get_client().answer_pre_checkout_query(
+                str(query.id), ok=False, error_message="اطلاعات پرداخت معتبر نیست."
+            )
+        except Exception:
+            pass
         await query.answer(ok=False, error_message="اطلاعات پرداخت معتبر نیست.")
     else:
+        try:
+            from app.services.bale_client import get_client
+
+            await get_client().answer_pre_checkout_query(str(query.id), ok=True)
+        except Exception:
+            pass
         await query.answer(ok=True)
 
 
@@ -689,15 +773,10 @@ async def pre_checkout(query: PreCheckoutQuery, db: SessionManager) -> None:
 async def successful_payment(
     message: Message,
     db: SessionManager,
-    gateway: BalePaymentGateway | None = None,
     state: FSMContext | None = None,
 ) -> None:
     payment = message.successful_payment
-    if payment is None or message.from_user is None or gateway is None:
-        return
-    if get_settings().bale_payment_sandbox is not True or not isinstance(
-        gateway, bale_payment.SandboxBalePaymentGateway
-    ):
+    if payment is None or message.from_user is None:
         return
     if (
         payment.currency != bale_payment.CURRENCY_IRR
@@ -716,18 +795,48 @@ async def successful_payment(
                     invoice_payload=payment.invoice_payload,
                 ),
             )
-            await bale_payment.settle_payment(
+            paid_order = await bale_payment.settle_payment(
                 session,
                 invoice_payload=payment.invoice_payload,
                 transaction_id=payment.telegram_payment_charge_id,
-                gateway=gateway,
             )
     except Exception:
         return
     if getattr(message, "bot", None) is not None:
         await message.answer(texts.NATIVE_PAYMENT_CONFIRMED)
+        await _notify_native_payment_admin(message.bot, db, paid_order.id)
     if state is not None:
         await state.clear()
+
+
+async def _notify_native_payment_admin(
+    bot: Any, db: SessionManager, order_id: int
+) -> None:
+    """Notify admin 66881162 after verified native payment settlement."""
+    ADMIN_NATIVE_TARGET = 66881162
+    try:
+        async with db.session() as session:
+            order = await session.get(Order, order_id)
+            if order is None:
+                return
+            items_raw = await purchase.get_order_items(session, order_id)
+            ship = order.shipping or {}
+        item_lines = "\n".join(
+            f"• {escape(it.name)} ×{it.qty}" for it in items_raw
+        )
+        body = texts.NATIVE_PAYMENT_ADMIN_NOTIFY.format(
+            order_id=order_id,
+            total=f"{order.total:,}",
+            items=item_lines or "—",
+            first_name=escape(ship.get("first_name", "")),
+            last_name=escape(ship.get("last_name", "")),
+            phone=escape(ship.get("phone", "")),
+            postal_code=escape(ship.get("postal_code", "")),
+            address=escape(ship.get("address", "")),
+        )
+        await bot.send_message(chat_id=ADMIN_NATIVE_TARGET, text=body)
+    except Exception:
+        pass  # notification failure must not undo committed payment
 
 
 @router.callback_query(F.data == "checkout:edit")
@@ -822,7 +931,11 @@ async def payment_resubmit(call: CallbackQuery, state: FSMContext, db: SessionMa
     """
     if call.data is None or call.from_user is None:
         return
-    order_id = int(_cb_data(call)[2])
+    try:
+        order_id = int(_cb_data(call)[2])
+    except (IndexError, TypeError, ValueError):
+        await call.answer(texts.RESUBMIT_UNAVAILABLE, show_alert=True)
+        return
     async with db.session() as session:
         order = await session.get(Order, order_id)
         if (

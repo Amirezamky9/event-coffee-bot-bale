@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import replace
 
 import pytest
 from sqlalchemy import select
 
-from app.db.models import BalePaymentTransaction, Order, Product
+from app.db.models import BalePaymentTransaction, Order, OrderEvent, Product
 from app.services import accounts, cart, checkout
 from app.services.bale_payment import (
     BaleInquiry,
@@ -172,3 +173,117 @@ async def test_settlement_rejects_unpaid_or_mismatched_inquiry_without_mutation(
             current = await session.get(Order, order_id)
             assert current is not None and current.status == "new"
             assert not (await session.scalars(select(BalePaymentTransaction))).all()
+
+
+@pytest.mark.asyncio
+async def test_settlement_rejects_unknown_transaction_without_mutation(seeded) -> None:
+    order_id, payload, _ = await _prepared(seeded)
+    gateway = SandboxBalePaymentGateway({})
+    async with seeded.session() as session:
+        with pytest.raises(BalePaymentRejected, match="unknown transaction"):
+            await settle_payment(
+                session, invoice_payload=payload, transaction_id="tx-unknown", gateway=gateway
+            )
+        current = await session.get(Order, order_id)
+        assert current is not None and current.status == "new"
+        assert not (await session.scalars(select(BalePaymentTransaction))).all()
+
+
+@pytest.mark.asyncio
+async def test_conflicting_replay_fails_but_exact_paid_binding_is_idempotent(seeded) -> None:
+    order_id, payload, total = await _prepared(seeded)
+    gateway = SandboxBalePaymentGateway(
+        {
+            "tx-replay": BaleInquiry(
+                transaction_id="tx-replay",
+                status="paid",
+                user_id=42,
+                amount=total,
+                currency="IRR",
+                order_id=order_id,
+            )
+        }
+    )
+    async with seeded.session() as session:
+        await settle_payment(
+            session, invoice_payload=payload, transaction_id="tx-replay", gateway=gateway
+        )
+    other_id, other_payload, _ = await _prepared(seeded, user_id=43)
+    async with seeded.session() as session:
+        with pytest.raises(BalePaymentRejected, match="replay or conflict"):
+            await settle_payment(
+                session,
+                invoice_payload=other_payload,
+                transaction_id="tx-replay",
+                gateway=gateway,
+            )
+    assert other_id != order_id
+    assert gateway.calls == ["tx-replay"]
+
+
+@pytest.mark.asyncio
+async def test_concurrent_settlement_converts_stock_and_emits_one_paid_event(seeded) -> None:
+    order_id, payload, total = await _prepared(seeded)
+    gateway = SandboxBalePaymentGateway(
+        {
+            "tx-a": BaleInquiry("tx-a", "paid", 42, total, "IRR", order_id),
+            "tx-b": BaleInquiry("tx-b", "paid", 42, total, "IRR", order_id),
+        }
+    )
+
+    async def settle(transaction_id: str) -> str:
+        async with seeded.session() as session:
+            order = await settle_payment(
+                session,
+                invoice_payload=payload,
+                transaction_id=transaction_id,
+                gateway=gateway,
+            )
+            return order.status
+
+    assert await asyncio.gather(settle("tx-a"), settle("tx-b")) == ["paid", "paid"]
+    async with seeded.session() as session:
+        assert len((await session.scalars(select(BalePaymentTransaction))).all()) == 2
+        events = await session.scalars(
+            select(OrderEvent).where(OrderEvent.order_id == order_id, OrderEvent.event == "paid")
+        )
+        assert len(events.all()) == 1
+        current = await session.get(Order, order_id)
+        assert current is not None and current.status == "paid"
+        assert current.allocated_grams == 250
+
+
+
+@pytest.mark.asyncio
+async def test_payload_parser_rejects_unbounded_numeric_fields() -> None:
+    with pytest.raises(ValueError):
+        parse_invoice_payload("ord:" + "9" * 100 + ":42:fixednonce")
+    with pytest.raises(ValueError):
+        parse_invoice_payload("ord:1:42:fixednonce:extra")
+
+
+def test_invoice_request_rejects_non_positive_total() -> None:
+    order = Order(id=1, user_id=42, status="new", total=0, allocated_grams=0, shipping={})
+    with pytest.raises(ValueError, match="positive integer"):
+        build_invoice_request(
+            order, chat_id=42, user_id=42, nonce="fixednonce", sandbox=True
+        )
+
+
+@pytest.mark.asyncio
+async def test_unknown_replayed_transaction_does_not_call_gateway_after_paid(seeded) -> None:
+    order_id, payload, total = await _prepared(seeded)
+    gateway = SandboxBalePaymentGateway(
+        {
+            "tx-paid": BaleInquiry("tx-paid", "paid", 42, total, "IRR", order_id)
+        }
+    )
+    async with seeded.session() as session:
+        await settle_payment(
+            session, invoice_payload=payload, transaction_id="tx-paid", gateway=gateway
+        )
+    async with seeded.session() as session:
+        await settle_payment(
+            session, invoice_payload=payload, transaction_id="tx-paid", gateway=gateway
+        )
+    assert gateway.calls == ["tx-paid"]
