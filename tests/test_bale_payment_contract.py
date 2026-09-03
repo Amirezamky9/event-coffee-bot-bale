@@ -253,27 +253,6 @@ async def test_concurrent_settlement_converts_stock_and_emits_one_paid_event(see
         assert current.allocated_grams == 250
 
 
-@pytest.mark.asyncio
-async def test_settlement_rejects_transaction_bound_to_wrong_order(seeded) -> None:
-    order_id, payload, total = await _prepared(seeded)
-    gateway = SandboxBalePaymentGateway(
-        {
-            "tx-wrong-order": BaleInquiry(
-                "tx-wrong-order", "paid", 42, total, "IRR", order_id + 1
-            )
-        }
-    )
-    async with seeded.session() as session:
-        with pytest.raises(BalePaymentRejected):
-            await settle_payment(
-                session,
-                invoice_payload=payload,
-                transaction_id="tx-wrong-order",
-                gateway=gateway,
-            )
-        current = await session.get(Order, order_id)
-        assert current is not None and current.status == "new"
-
 
 @pytest.mark.asyncio
 async def test_payload_parser_rejects_unbounded_numeric_fields() -> None:

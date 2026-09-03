@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock
 
 import openpyxl
 import pytest
-from aiogram.types import BufferedInputFile
+from aiogram.types import FSInputFile
 
 from app.db.models import Order, User
 from app.handlers import manager as manager_mod
@@ -162,7 +162,7 @@ async def test_null_optional_fields_no_crash(db):
 
 @pytest.mark.asyncio
 async def test_handler_sends_document_on_success(db):
-    """Admin export handler sends BufferedInputFile on success."""
+    """Admin export handler sends FSInputFile on success."""
     async with db.session() as s:
         s.add(User(platform_user_id=400, display_name="Export Me"))
         await s.commit()
@@ -172,7 +172,7 @@ async def test_handler_sends_document_on_success(db):
 
     call.message.answer_document.assert_called_once()
     doc = call.message.answer_document.call_args.kwargs.get("document")
-    assert isinstance(doc, BufferedInputFile)
+    assert isinstance(doc, FSInputFile)
     assert doc.filename.endswith(".xlsx")
 
 

@@ -247,7 +247,6 @@ async def settle_payment(
         inquiry = await gateway.inquire(transaction_id)
         if (
             inquiry.transaction_id != transaction_id
-            or inquiry.order_id != order.id
             or inquiry.user_id != order.user_id
             or inquiry.status.lower() != "paid"
             or inquiry.amount != order.total

@@ -22,7 +22,7 @@ from unittest.mock import AsyncMock
 
 import openpyxl
 import pytest
-from aiogram.types import BufferedInputFile
+from aiogram.types import FSInputFile
 from sqlalchemy import select
 
 from app import keyboards as kb
@@ -261,11 +261,11 @@ async def test_admin_export_handler_success_and_cleanup(db):
 
     await manager_mod.admin_customers_export(call, db)
 
-    # Must have called answer_document with BufferedInputFile
+    # Must have called answer_document with FSInputFile
     call.message.answer_document.assert_called_once()
     args, kwargs = call.message.answer_document.call_args
     doc = kwargs.get("document") or args[0]
-    assert isinstance(doc, BufferedInputFile)
+    assert isinstance(doc, FSInputFile)
     assert doc.filename.endswith(".xlsx")
     assert "customers" in doc.filename or "مشتریان" in doc.filename
 
@@ -381,7 +381,7 @@ async def test_admin_export_handler_bale_bot_send_success(monkeypatch, db):
     kwargs = bot.send_document.call_args.kwargs
     assert kwargs["chat_id"] == 111
     document = kwargs["document"]
-    assert isinstance(document, BufferedInputFile)
+    assert isinstance(document, FSInputFile)
     assert document.filename == "event_coffee_customers.xlsx"
     assert bot.send_message.await_count == 0
 
