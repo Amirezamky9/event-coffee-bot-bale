@@ -149,7 +149,7 @@ async def catalog_noop(call: CallbackQuery) -> None:
 
 # ------------------------------------------------------------- product detail
 @router.callback_query(F.data.startswith("product:view:"))
-async def product_view(call: CallbackQuery, db: SessionManager) -> None:
+async def product_view(call: CallbackQuery, db: SessionManager, state: FSMContext) -> None:
     if call.data is None:
         return
     pid = int(call.data.split(":")[2])
@@ -164,7 +164,7 @@ async def product_view(call: CallbackQuery, db: SessionManager) -> None:
     caption = _product_caption(product, weight, qty)
     mark = product_detail(pid, weights, weight, qty)
     if product.image_url:
-        await _send_photo_or_text(call, product.image_url, caption, mark)
+        await _send_photo_or_text(call, state, product.image_url, caption, mark)
     else:
         await edit_text(call, caption, mark)
     await call.answer()
@@ -214,32 +214,42 @@ async def product_select(call: CallbackQuery, db: SessionManager) -> None:
         return
     caption = _product_caption(product, weight, qty)
     mark = product_detail(pid, product.weight_variants or [], weight, qty)
-    if product.image_url:
-        msg = call.message
-        if isinstance(msg, Message):
-            try:
-                await msg.edit_caption(caption=caption, reply_markup=mark)
-                await call.answer()
-                return
-            except Exception:
-                pass
-        await edit_text(call, caption, mark)
-    else:
-        await edit_text(call, caption, mark)
+    # The product card's text rides on a plain text message (Bale cannot edit a
+    # photo message's caption), so call.message is always editable text.
+    await edit_text(call, caption, mark)
     await call.answer()
 
 
 async def _send_photo_or_text(
     call: CallbackQuery,
+    state: FSMContext,
     url: str,
     caption: str,
     mark: InlineKeyboardMarkup,
 ) -> None:
+    """Split a product card into photo message + editable text message.
+
+    Bale cannot edit a photo message's caption, so the caption/buttons ride on
+    a separate text message; the photo's message_id is tracked in FSM state so
+    navigation can delete it later.
+    """
     msg = call.message
     if not isinstance(msg, Message):
         return
+    chat_id = msg.chat.id
     try:
-        await msg.answer_photo(photo=url, caption=caption, reply_markup=mark)
+        from app.services.bale_client import get_client
+
+        result = await get_client().send_photo(chat_id, url)
+        photo_msg_id = result.get("message_id")
+        if photo_msg_id:
+            await state.update_data(_product_photo_msg_id=photo_msg_id)
+    except Exception:
+        # Photo failed — fall back to text only.
+        await edit_text(call, caption, mark)
+        return
+    try:
+        await msg.answer(caption, reply_markup=mark)
     except Exception:
         await edit_text(call, caption, mark)
     else:
@@ -247,14 +257,33 @@ async def _send_photo_or_text(
             await msg.delete()
 
 
+async def _cleanup_photo_msg(state: FSMContext, call: CallbackQuery) -> None:
+    """Delete the tracked product photo message if present.
+
+    The photo is a separate message (its caption isn't editable on Bale), so it
+    must be dropped when leaving the product card.
+    """
+    data = await state.get_data()
+    photo_msg_id = data.pop("_product_photo_msg_id", None)
+    if photo_msg_id and isinstance(call.message, Message):
+        msg = call.message
+        bot = msg.bot
+        if bot:
+            with contextlib.suppress(Exception):
+                await bot.delete_message(msg.chat.id, photo_msg_id)
+    await state.update_data(_product_photo_msg_id=None)
+
+
 # ------------------------------------------------------------------------ nav
 @router.callback_query(F.data == kb.BACK_CATALOG)
-async def nav_back_catalog(call: CallbackQuery, db: SessionManager) -> None:
+async def nav_back_catalog(call: CallbackQuery, db: SessionManager, state: FSMContext) -> None:
+    await _cleanup_photo_msg(state, call)
     await show_catalog(call, db)
 
 
 @router.callback_query(F.data == kb.BACK_HOME)
 async def nav_back_home(call: CallbackQuery, state: FSMContext) -> None:
+    await _cleanup_photo_msg(state, call)
     await state.clear()
     await edit_text(call, texts.WELCOME, kb.pad_start())
 
@@ -279,6 +308,7 @@ async def cart_add(call: CallbackQuery, db: SessionManager, state: FSMContext) -
     except checkout.InsufficientStockError:
         await call.answer(texts.TOAST_STOCK_UNAVAILABLE, show_alert=True)
         return
+    await _cleanup_photo_msg(state, call)
     await call.answer(texts.TOAST_ADDED)
     await _render_cart(call, db)
 

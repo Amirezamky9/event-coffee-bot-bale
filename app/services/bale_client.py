@@ -195,6 +195,43 @@ class BaleClient:
             raise BaleAPIError(err, desc, retry_after)
         raise BaleAPIError(500, "unreachable")
 
+    async def send_photo(self, chat_id: int, photo: str) -> dict:
+        """Send a photo by URL via multipart/form-data POST (Bale sendPhoto).
+
+        Bale's sendPhoto accepts the photo as a string field (URL or file_id);
+        sending it as plain form data avoids binary re-upload from our side.
+        """
+        if self._session is None or self._session.closed:
+            self._session = aiohttp.ClientSession(timeout=REQUEST_TIMEOUT)
+        base = self._base
+        if not base.endswith("/bot"):
+            base = f"{base}/bot"
+        url = f"{base}{self._token}/sendPhoto"
+
+        for attempt in range(1, MAX_ATTEMPTS + 1):
+            form = aiohttp.FormData()
+            form.add_field("chat_id", str(chat_id))
+            form.add_field("photo", photo, content_type="image/jpeg")
+
+            try:
+                async with self._session.post(url, data=form) as resp:
+                    data = await resp.json()
+            except (TimeoutError, aiohttp.ClientError) as exc:
+                if attempt == MAX_ATTEMPTS:
+                    raise BaleTransportError("sendPhoto", type(exc).__name__) from None
+                await asyncio.sleep(2**attempt)
+                continue
+            if data.get("ok"):
+                return data["result"]
+            err = data.get("error_code", 500)
+            desc = data.get("description", "unknown")
+            retry_after = (data.get("parameters") or {}).get("retry_after")
+            if err == 429 and attempt < MAX_ATTEMPTS:
+                await asyncio.sleep(retry_after or 2**attempt)
+                continue
+            raise BaleAPIError(err, desc, retry_after)
+        raise BaleAPIError(500, "unreachable")
+
 
 _client: BaleClient | None = None
 
