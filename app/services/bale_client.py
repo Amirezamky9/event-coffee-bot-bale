@@ -109,6 +109,21 @@ class BaleClient:
             photo_url=photo_url,
         )
 
+    async def send_message(
+        self,
+        chat_id: int,
+        text: str,
+        parse_mode: str | None = None,
+        reply_markup: Any = None,
+    ) -> dict:
+        return await self._request(
+            "sendMessage",
+            chat_id=chat_id,
+            text=text,
+            parse_mode=parse_mode,
+            reply_markup=reply_markup,
+        )
+
     async def answer_pre_checkout_query(
         self, query_id: str, ok: bool, error_message: str | None = None
     ) -> bool:

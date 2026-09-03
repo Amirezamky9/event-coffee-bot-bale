@@ -8,10 +8,13 @@ new message only when Telegram refuses the edit (media↔text transitions or
 from __future__ import annotations
 
 import contextlib
+import logging
 from typing import Any, cast
 
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
+
+logger = logging.getLogger(__name__)
 
 _NOT_MODIFIED = "message is not modified"
 PROMPT_KEY = "active_prompt_id"
@@ -203,6 +206,7 @@ async def send_prompt(
     try:
         sent = await message.answer(text, reply_markup=kb, **kwargs)
     except Exception:
+        logger.exception("send_prompt failed for chat_id=%s", chat_id)
         return None
     if sent is not None and getattr(sent, "message_id", None) is not None and state is not None:
         with contextlib.suppress(Exception):

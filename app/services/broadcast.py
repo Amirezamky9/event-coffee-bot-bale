@@ -17,6 +17,8 @@ from aiogram.exceptions import TelegramAPIError
 from sqlalchemy import select
 
 from app.db.models import User
+from app.services.bale_client import BaleAPIError, BaleTransportError
+from app.services.bale_client import get_client as get_bale_client
 
 logger = logging.getLogger(__name__)
 
@@ -72,19 +74,21 @@ async def broadcast_text(
 
     logger.info("broadcast started by admin %s — %d recipients", admin_id, len(user_ids))
 
+    client = get_bale_client()
+
     for idx, uid in enumerate(user_ids, start=1):
         if cancel_event and cancel_event.is_set():
             logger.info("broadcast cancelled at %d/%d", idx, result.total)
             break
 
         try:
-            await bot.send_message(
+            await client.send_message(
                 chat_id=uid,
                 text=text,
                 parse_mode=parse_mode,
             )
             result.sent += 1
-        except TelegramAPIError as exc:
+        except (TelegramAPIError, BaleAPIError) as exc:
             error_code = getattr(exc, "error_code", 0)
             if error_code == 403:
                 result.blocked += 1
@@ -95,7 +99,7 @@ async def broadcast_text(
                 await asyncio.sleep(wait)
                 # retry this user once
                 with contextlib.suppress(Exception):
-                    await bot.send_message(
+                    await client.send_message(
                         chat_id=uid,
                         text=text,
                         parse_mode=parse_mode,
@@ -107,6 +111,9 @@ async def broadcast_text(
             else:
                 result.failed += 1
                 result.errors.append(f"{uid}:{error_code}:{exc}")
+        except BaleTransportError as exc:
+            result.failed += 1
+            result.errors.append(f"{uid}:transport:{exc}")
         except Exception as exc:
             result.failed += 1
             result.errors.append(f"{uid}:???:{exc}")
