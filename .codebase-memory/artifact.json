@@ -1,0 +1,11 @@
+{
+    "schema_version": 1,
+    "commit": "fec3ff320a86fa608cfcd7c9b396d4a90e7f1dcc",
+    "indexed_at": "2026-09-25T19:51:12Z",
+    "project": "opt-data-projects-event-coffee-bot-bale-recovery-live-ux-fix",
+    "nodes": 3560,
+    "edges": 11126,
+    "original_size": 8912896,
+    "compressed_size": 1654722,
+    "compression_level": 9
+}
