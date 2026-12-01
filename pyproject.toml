@@ -3,9 +3,8 @@ name = "event-coffee-bot-bale"
 version = "0.1.0"
 description = "EVENT coffee Bale store — production-grade aiogram 3 bot on Bale Bot API"
 readme = "README.md"
-authors = [
-    { name = "Claude Dev", email = "claude@event-coffee.local" }
-]
+license = { text = "MIT" }
+authors = [{ name = "Amirreza Mokhtari" }]
 requires-python = ">=3.12"
 dependencies = [
     "aiogram>=3.30",

@@ -21,6 +21,8 @@ result-v2.json
 backups/*.dump
 backups/*.dump.enc
 backups/*.manifest.json
+backups/*.sql
+backups/*.sql.gz
 
 # claude task files + run logs — never push
 TASK_*.md

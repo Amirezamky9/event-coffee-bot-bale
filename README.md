@@ -1,91 +1,152 @@
-# EVENT Coffee Bale Store (v2)
+# EVENT Coffee — Bale Store Bot
 
-A production-grade Persian Bale store for the **EVENT** coffee shop:
-catalog browsing, cart, multi-step checkout, and manual card-to-card payment
-with admin approval.
+[![CI](https://github.com/Amirezamky9/event-coffee-bot-bale/actions/workflows/ci.yml/badge.svg)](https://github.com/Amirezamky9/event-coffee-bot-bale/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-- **Stack:** Python 3.12 · aiogram 3.30 · SQLAlchemy 2 async · asyncpg ·
-  PostgreSQL 16 (Docker) · uv
-- **Tests:** pytest (SQLite in-memory) · ruff · mypy --strict
-- **Language:** Persian (fa) customer experience
+بات فروشگاهی قهوهٔ «ایونت» روی پیام‌رسان بله: کاتالوگ، سبد خرید، پرداخت و
+پنل مدیریت، با تجربهٔ کاربری فارسی.
+
+A Persian-language store bot for the **EVENT** coffee shop on the
+[Bale](https://bale.ai) messenger (Bale Bot API, Telegram-compatible):
+catalog browsing, cart, multi-step checkout, payments, order tracking, and a
+full admin panel — built on aiogram 3 with PostgreSQL.
+
+## Features
+
+**Customer**
+
+- `/start` → paginated catalog with photo cards → product detail
+  (250g / 500g / 1kg, grind, quantity) → cart with live totals
+- Checkout FSM: name → last name → phone → postal code → address, each step
+  validated, Persian digits accepted; review screen with edit before submit
+- Two payment rails:
+  - Bale native payment (provider token, sandbox flag for test wallet)
+  - Manual card-to-card transfer with a one-tap copy-card button, photo
+    receipt upload, and two-stage admin approval (reject requires a reason)
+- Order tracking, reservation timeout with automatic cleanup, and auto-block
+  after 3 rejected payments
+
+**Admin** (`/admin`, allowlist via `BALE_ADMIN_IDS`)
+
+- Product CRUD with inventory ledger (activate/deactivate, soft-delete)
+- Customer list and search, Excel export of customers and orders
+- Order list/detail and status transitions; every irreversible change is
+  appended to the `order_events` audit log
+- Payment approve/reject, broadcast messaging
+
+**Operations**
+
+- Health endpoint + probe, host watchdog, systemd timers
+- Hardened backups: `pg_dump -Fc` snapshots with SHA-256 integrity check,
+  structural restore validation, AES-256-CBC encryption, 14d/8w/6m retention,
+  and a monthly isolated restore drill
+- Docker image runs non-root (uid 10001); bot-only redeploys never touch the
+  database
+
+## Tech stack
+
+Python 3.12 · aiogram 3.30 · SQLAlchemy 2 (async) · asyncpg ·
+PostgreSQL 16 · uv · Docker
 
 ## Quick start
 
+Prerequisites: Python 3.12+, [uv](https://docs.astral.sh/uv/), PostgreSQL 16,
+and a Bale bot token from [@BotFather](https://bale.ai) on Bale.
+
 ```bash
-cp .env.example .env        # fill in BALE_BOT_TOKEN, BALE_ADMIN_IDS, CARD_*
-uv sync                     # install deps
-uv run pytest tests/        # 445 tests
+git clone https://github.com/Amirezamky9/event-coffee-bot-bale.git
+cd event-coffee-bot-bale
+cp .env.example .env   # fill in BALE_BOT_TOKEN, BALE_ADMIN_IDS, DATABASE_URL, CARD_*
+uv sync
+uv run bale-coffee-bot
+```
+
+The bot uses long polling and creates its tables automatically on first
+start.
+
+## Configuration
+
+All settings come from the environment (or `.env`); see
+[`.env.example`](.env.example) for the template.
+
+| Variable | Purpose |
+|---|---|
+| `BALE_BOT_TOKEN` | Bale Bot API token (`<digits>:<secret>`) |
+| `BALE_ADMIN_IDS` | Comma/space-separated Bale user IDs allowed into `/admin` |
+| `BALE_PROVIDER_TOKEN` | Bale native-payment provider token (defaults to Bale's test wallet token) |
+| `BALE_PAYMENT_SANDBOX` | `true` routes native payments to the test wallet |
+| `BALE_API_BASE` | Bale Bot API base URL (default `https://tapi.bale.ai`) |
+| `ADMIN_CONTACT` | Support username/label shown to customers |
+| `DATABASE_URL` | Async PostgreSQL URL, e.g. `postgresql+asyncpg://user:pass@host:5432/db` |
+| `TEST_DATABASE_URL` | Database URL used by integration tests |
+| `CARD_NUMBER` / `CARD_HOLDER` | Receiving card for the manual card-to-card rail |
+| `HEALTH_HOST` / `HEALTH_PORT` / `HEALTH_PROBE_ENABLED` | Internal health server (default `127.0.0.1:8081`) |
+| `LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING`, `ERROR`, or `CRITICAL` |
+| `BALE_ADMIN_CANDIDATE_IDS` | Legacy; never authorized — leave unset |
+
+## Development
+
+```bash
+uv sync --frozen
+uv run pytest
 uv run ruff check app/ tests/
-uv run mypy app/
-DOCKER=/tmp/dockerex/docker ./docker-run-bale.sh up   # bot only; existing database preserved
-DOCKER=/tmp/dockerex/docker ./docker-run-bale.sh down # stop bot (database kept)
+uv run ruff format --check app/ tests/
+uv run mypy --strict app/
 ```
 
-`docker-run-bale.sh` performs read-only checks of the existing project network
-and database, builds the bot image (non-root runtime), and starts only the bot
-with long polling; it never creates, reconnects, or replaces the database.
+The test suite runs against in-memory SQLite; CI runs the same checks on
+every push.
 
-## Database volume compatibility
-
-The existing `evcoffee-bale-db` may use an anonymous database volume. Automatic
-anonymous-to-named migration is refused to preserve data. Before any database replacement, an operator must take a verified backup and
-follow the recovery procedure; bot-only redeploy is safe.
-
-## Operations, Monitoring & Backups
-
-`./backup.sh` takes a hardened custom-format (`pg_dump -Fc`) snapshot of the live
-Postgres into `backups/`, with SHA-256 integrity check, structural `pg_restore --list`
-validation, AES-256-CBC encryption, atomic rename, and 14d/8w/6m retention policy:
+## Deployment & operations
 
 ```bash
-./backup.sh dump       # take an atomic validated backup now
-./backup.sh list       # show recent dumps and sizes
-./backup.sh validate   # prove newest dump is restorable
-./backup.sh status     # show newest manifest details
-./watchdog.sh          # run 9-point host watchdog and alert state engine
-./restore-drill.sh     # run monthly isolated ephemeral restore drill
-./operations-status.sh # unified status of all monitoring & backup subsystems
+./setup.sh                    # interactive installer: writes the runtime env
+./docker-run-bale.sh up       # bot-only deploy (existing database preserved)
+./docker-run-bale.sh down     # stop the bot (database kept)
+
+./backup.sh dump              # take an atomic, validated backup now
+./backup.sh list              # recent dumps and sizes
+./backup.sh validate          # prove the newest dump is restorable
+./backup.sh status            # newest backup manifest details
+./watchdog.sh                 # host watchdog and alert state engine
+./restore-drill.sh            # isolated ephemeral restore drill
+./operations-status.sh        # unified monitoring & backup status
+./install-operations.sh       # schedule operations via systemd timers
 ```
 
-Automated operations can be scheduled via `./install-operations.sh`.
-See `docs/operations/` for complete runbooks, ADR evidence, and recovery procedures.
+`docker-run-bale.sh` performs read-only checks of the existing project
+network and database, builds the bot image, and starts only the bot; it
+never creates, reconnects, or replaces the database. Runbooks live in
+[`docs/operations/`](docs/operations/).
 
-## Customer flow
-
-`/start` → catalog (paginated, photo cards) → product detail (250g/500g/1kg,
-grind, qty) → cart (inc/dec/remove, live totals) → checkout FSM
-(name → last name → phone → postal → address, each validated, Persian digits
-accepted) → review with «تأیید و ثبت سفارش» / «ویرایش» → card-to-card payment
-instructions (with a one-tap copy-card button) → send photo receipt → admin
-approves/rejects (two-stage, reason for reject) → customer notified.
-
-## Admin flow
-
-The Bale admin allowlist (`BALE_ADMIN_IDS`) reaches the panel via `/admin`.
-Products CRUD (add, edit fields, activate/deactivate, soft-delete), customers
-list with order counts, order list/detail, order status transitions, and
-payment approve/reject. Every irreversible change appends to `order_events`.
-
-## Layout
+## Project layout
 
 | Path | Purpose |
 |---|---|
 | `app/bot.py` | Entry point, dispatcher wiring |
 | `app/handlers/` | aiogram routers: `customer.py`, `manager.py`, `errors.py` |
-| `app/services/` | Domain + repositories (cart, checkout, purchase, products, catalog, accounts) |
+| `app/services/` | Domain services: cart, checkout, purchase, catalog, products, accounts, broadcast, Bale client & payment |
+| `app/db/` | SQLAlchemy 2 async engine and models |
 | `app/keyboards.py` | Inline keyboard builders |
-| `app/validation.py` | Pure Persian-input validators |
 | `app/texts.py` | Centralized Persian strings |
-| `app/db/` | SQLAlchemy 2 async engine + models |
-| `tests/` | pytest suite (445 tests) |
+| `app/validation.py` | Persian-input validators |
+| `app/config.py` | Env-driven settings (pydantic-settings) |
+| `tests/` | pytest suite |
+| `docs/` | Spec, payment API notes, operations runbooks |
 | `ARCHITECTURE.md` | Architecture notes |
-| `DECISIONS.md` | Engineering decisions |
-| `TEST_REPORT.md` | Test coverage report |
-| `E2E_REPORT.md` | Live E2E checklist (placeholder) |
 
-## Deploy contract
+See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the design overview and
+[`docs/payment-api.md`](docs/payment-api.md) for the payment contract.
 
-- Docker image runs **non-root** (`useradd` uid 10001).
-- `docker-run-bale.sh` uses `docker run` + a project network — no compose
-  plugin, no `--privileged`, no host-network, no docker-socket mount.
-- `.env` is gitignored and never committed; token/card values are never logged.
+## Security
+
+- `.env` is gitignored and must never be committed; bot tokens and card
+  values are never logged.
+- Only `BALE_ADMIN_IDS` grants admin access; candidate IDs are never
+  authorized.
+- The production runtime env file is kept outside the repo with `0600`
+  permissions.
+
+## License
+
+[MIT](LICENSE) © 2026 Amirreza Mokhtari

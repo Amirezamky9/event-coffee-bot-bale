@@ -1,5 +1,7 @@
 """Unit tests for Bale bot configuration."""
 
+import re
+
 import pytest
 from pydantic import ValidationError
 
@@ -77,4 +79,19 @@ def test_env_example_has_safe_card_placeholder() -> None:
         or "CARD_NUMBER=0000-0000-0000-0000" in content
         or "placeholder" in content
     )
-    assert "6037991122334455" not in content
+
+    # No real 16-digit card number may appear in the template: every
+    # 16-digit run must be the all-zero placeholder or fail the Luhn
+    # check (e.g. Bale's test wallet token).
+    def _luhn_ok(digits: str) -> bool:
+        total = 0
+        for i, ch in enumerate(reversed(digits)):
+            d = int(ch)
+            if i % 2 == 1:
+                d = d * 2 - 9 if d * 2 > 9 else d * 2
+            total += d
+        return total % 10 == 0
+
+    assert all(
+        digits == "0" * 16 or not _luhn_ok(digits) for digits in re.findall(r"\d{16}", content)
+    )
