@@ -1507,8 +1507,11 @@ async def admin_broadcast_confirm(
     async def _progress(idx: int, total: int) -> None:
         nonlocal sent_count
         sent_count = idx
+        bot = call.bot
+        if bot is None:
+            return
         try:
-            await call.bot.send_message(
+            await bot.send_message(
                 chat_id=call.from_user.id,
                 text=texts.ADMIN_BROADCAST_PROGRESS.format(sent=idx, total=total),
             )
@@ -1536,14 +1539,16 @@ async def admin_broadcast_confirm(
         except Exception:
             logger.exception("broadcast result message failed for admin %s", call.from_user.id)
     else:
-        try:
-            await call.bot.send_message(
-                chat_id=call.from_user.id,
-                text=body,
-                reply_markup=kb.admin_menu(),
-            )
-        except Exception:
-            logger.exception("broadcast result message failed for admin %s", call.from_user.id)
+        bot = call.bot
+        if bot is not None:
+            try:
+                await bot.send_message(
+                    chat_id=call.from_user.id,
+                    text=body,
+                    reply_markup=kb.admin_menu(),
+                )
+            except Exception:
+                logger.exception("broadcast result message failed for admin %s", call.from_user.id)
 
 
 @router.callback_query(F.data == "admin:broadcast:cancel")

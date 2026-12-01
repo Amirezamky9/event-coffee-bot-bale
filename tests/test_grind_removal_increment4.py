@@ -116,7 +116,7 @@ async def test_product_view_and_select_renders_without_grind(seeded, monkeypatch
     monkeypatch.setattr(customer_mod, "edit_text", _capture)
 
     call = _CallStub("product:view:1")
-    await customer_mod.product_view(call, seeded)
+    await customer_mod.product_view(call, seeded, _fsm_ctx())
     assert rendered
     text, markup = rendered[-1]
     assert "آسیاب" not in text

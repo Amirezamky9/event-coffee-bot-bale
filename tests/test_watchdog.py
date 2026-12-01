@@ -440,6 +440,9 @@ def test_watchdog_stale_backup_exit_1(tmp_path):
     env["WATCHDOG_LOCK_FILE"] = str(tmp_path / "watchdog.lock")
     env["BACKUP_DIR"] = str(backups_dir)
     env["WATCHDOG_BACKUP_MAX_AGE_HOURS"] = "26"
+    env["WATCHDOG_MIN_DISK_MB"] = "1"
+    env["WATCHDOG_MIN_DISK_PERCENT"] = "1"
+    env["WATCHDOG_MIN_RAM_MB"] = "10"
 
     res = subprocess.run(
         ["bash", str(WATCHDOG_SH)],
@@ -593,6 +596,9 @@ def test_watchdog_recovery_alert_after_consecutive_successes(tmp_path):
     env["BACKUP_DIR"] = str(backups_dir)
     env["WATCHDOG_ALERT_LOG"] = str(alert_log)
     env["WATCHDOG_RECOVERY_SUCCESS_COUNT"] = "1"
+    env["WATCHDOG_MIN_DISK_MB"] = "1"
+    env["WATCHDOG_MIN_DISK_PERCENT"] = "1"
+    env["WATCHDOG_MIN_RAM_MB"] = "10"
 
     res = subprocess.run(
         ["bash", str(WATCHDOG_SH)],
@@ -672,6 +678,9 @@ exit 0
     env["WATCHDOG_LOCK_FILE"] = str(tmp_path / "watchdog.lock")
     env["BACKUP_DIR"] = str(backups_dir)
     env["POSTGRES_PASSWORD"] = secret_pw
+    env["WATCHDOG_MIN_DISK_MB"] = "1"
+    env["WATCHDOG_MIN_DISK_PERCENT"] = "1"
+    env["WATCHDOG_MIN_RAM_MB"] = "10"
 
     res = subprocess.run(
         ["bash", str(WATCHDOG_SH)],

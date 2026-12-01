@@ -626,9 +626,10 @@ async def expire_stale_orders(
             order_stmt = select(Order).where(Order.id == order.id)
             if session.bind and session.bind.dialect.name == "postgresql":
                 order_stmt = order_stmt.with_for_update()
-            order = (await session.scalars(order_stmt)).first()
-            if order is None or order.status != "new":
+            fresh_order = (await session.scalars(order_stmt)).first()
+            if fresh_order is None or fresh_order.status != "new":
                 continue
+            order = fresh_order
 
             items = await get_order_items(session, order.id)
             product_ids = sorted({it.product_id for it in items if it.product_id is not None})
@@ -697,9 +698,7 @@ async def cleanup_old_orders(
             OrderEvent,
             OrderItem,
         ):
-            child_rows = await session.execute(
-                select(model).where(model.order_id == order.id)  # type: ignore[attr-defined]
-            )
+            child_rows = await session.execute(select(model).where(model.order_id == order.id))
             for row in child_rows.scalars():
                 await session.delete(row)
         await session.delete(order)

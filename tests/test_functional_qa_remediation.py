@@ -119,29 +119,40 @@ async def test_customer_orders_refresh_matches_menu_handler(seeded, monkeypatch)
     assert rendered and f"#{order_id}" in rendered[0]
 
 
-async def test_image_product_open_replaces_old_message_and_acknowledges(seeded):
+async def test_image_product_open_replaces_old_message_and_acknowledges(seeded, monkeypatch):
+    fake_client = SimpleNamespace(send_photo=AsyncMock(return_value={"message_id": 777}))
+    monkeypatch.setattr("app.services.bale_client.get_client", lambda: fake_client)
     message = MagicMock(spec=Message)
-    message.answer_photo = AsyncMock()
+    message.chat = SimpleNamespace(id=42)
+    message.answer = AsyncMock()
     message.delete = AsyncMock()
     call = _Call("product:view:2", message=message)
-    await customer_mod.product_view(call, seeded)
-    message.answer_photo.assert_awaited_once()
+    state = _fsm()
+    await customer_mod.product_view(call, seeded, state)
+    fake_client.send_photo.assert_awaited_once()
+    assert fake_client.send_photo.await_args.args[0] == 42
+    message.answer.assert_awaited_once()
     message.delete.assert_awaited_once()
+    assert (await state.get_data())["_product_photo_msg_id"] == 777
     assert call.alerts
 
 
 async def test_image_product_selection_keeps_edit_in_place(seeded):
     message = MagicMock(spec=Message)
-    message.edit_caption = AsyncMock()
+    message.edit_text = AsyncMock()
     call = _Call("pd:2:1000:w:1", message=message)
     await customer_mod.product_select(call, seeded)
-    message.edit_caption.assert_awaited_once()
+    message.edit_text.assert_awaited_once()
     message.delete.assert_not_called()
 
 
 async def test_image_product_open_falls_back_to_text(seeded, monkeypatch):
+    fake_client = SimpleNamespace(
+        send_photo=AsyncMock(side_effect=RuntimeError("bale unavailable"))
+    )
+    monkeypatch.setattr("app.services.bale_client.get_client", lambda: fake_client)
     message = MagicMock(spec=Message)
-    message.answer_photo = AsyncMock(side_effect=RuntimeError("telegram unavailable"))
+    message.chat = SimpleNamespace(id=42)
     message.edit_text = AsyncMock()
     message.answer = AsyncMock()
     rendered: list[str] = []
@@ -151,6 +162,6 @@ async def test_image_product_open_falls_back_to_text(seeded, monkeypatch):
 
     monkeypatch.setattr(customer_mod, "edit_text", capture)
     call = _Call("product:view:2", message=message)
-    await customer_mod.product_view(call, seeded)
+    await customer_mod.product_view(call, seeded, _fsm())
     assert rendered
     assert call.alerts

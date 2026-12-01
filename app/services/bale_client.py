@@ -10,7 +10,7 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator
 from pathlib import Path
-from typing import Any, BinaryIO
+from typing import Any, BinaryIO, cast
 
 import aiohttp
 
@@ -49,7 +49,7 @@ class BaleClient:
         self._session: aiohttp.ClientSession | None = None
         self._closed: bool = False
 
-    async def _request(self, method: str, **params: Any) -> Any:
+    async def _request(self, method: str, **params: Any) -> dict[str, Any]:
         if self._session is None or self._session.closed:
             self._session = aiohttp.ClientSession(timeout=REQUEST_TIMEOUT)
         base = self._base
@@ -67,7 +67,7 @@ class BaleClient:
                 await asyncio.sleep(2**attempt)
                 continue
             if data.get("ok"):
-                return data["result"]
+                return cast("dict[str, Any]", data["result"])
             err = data.get("error_code", 500)
             desc = data.get("description", "unknown")
             retry_after = (data.get("parameters") or {}).get("retry_after")
@@ -93,9 +93,9 @@ class BaleClient:
         description: str,
         payload: str,
         provider_token: str,
-        prices: list[dict],
+        prices: list[dict[str, Any]],
         photo_url: str | None = None,
-    ) -> dict:
+    ) -> dict[str, Any]:
         return await self._request(
             "sendInvoice",
             chat_id=chat_id,
@@ -113,7 +113,7 @@ class BaleClient:
         text: str,
         parse_mode: str | None = None,
         reply_markup: Any = None,
-    ) -> dict:
+    ) -> dict[str, Any]:
         return await self._request(
             "sendMessage",
             chat_id=chat_id,
@@ -125,14 +125,17 @@ class BaleClient:
     async def answer_pre_checkout_query(
         self, query_id: str, ok: bool, error_message: str | None = None
     ) -> bool:
-        return await self._request(
-            "answerPreCheckoutQuery",
-            pre_checkout_query_id=query_id,
-            ok=ok,
-            error_message=None if ok else error_message,
+        return cast(
+            "bool",
+            await self._request(
+                "answerPreCheckoutQuery",
+                pre_checkout_query_id=query_id,
+                ok=ok,
+                error_message=None if ok else error_message,
+            ),
         )
 
-    async def inquire_transaction(self, transaction_id: str) -> dict:
+    async def inquire_transaction(self, transaction_id: str) -> dict[str, Any]:
         return await self._request("inquireTransaction", transaction_id=transaction_id)
 
     # ---- file uploads (multipart/form-data) ----
@@ -142,7 +145,7 @@ class BaleClient:
         document: Path | bytes | BinaryIO | AsyncIterator[bytes],
         filename: str = "document",
         caption: str | None = None,
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Send a document via multipart/form-data POST (Bale Bot API sendDocument)."""
         if self._session is None or self._session.closed:
             self._session = aiohttp.ClientSession(timeout=REQUEST_TIMEOUT)
@@ -159,6 +162,8 @@ class BaleClient:
             doc_bytes = await asyncio.to_thread(document.read_bytes)
         elif isinstance(document, bytes):
             doc_bytes = document
+        elif isinstance(document, AsyncIterator):
+            doc_bytes = b"".join([chunk async for chunk in document])
         else:
             doc_bytes = await asyncio.to_thread(document.read)
 
@@ -183,7 +188,7 @@ class BaleClient:
                 await asyncio.sleep(2**attempt)
                 continue
             if data.get("ok"):
-                return data["result"]
+                return cast("dict[str, Any]", data["result"])
             err = data.get("error_code", 500)
             desc = data.get("description", "unknown")
             retry_after = (data.get("parameters") or {}).get("retry_after")
@@ -193,7 +198,7 @@ class BaleClient:
             raise BaleAPIError(err, desc, retry_after)
         raise BaleAPIError(500, "unreachable")
 
-    async def send_photo(self, chat_id: int, photo: str) -> dict:
+    async def send_photo(self, chat_id: int, photo: str) -> dict[str, Any]:
         """Send a photo by URL via multipart/form-data POST (Bale sendPhoto).
 
         Bale's sendPhoto accepts the photo as a string field (URL or file_id);
@@ -220,7 +225,7 @@ class BaleClient:
                 await asyncio.sleep(2**attempt)
                 continue
             if data.get("ok"):
-                return data["result"]
+                return cast("dict[str, Any]", data["result"])
             err = data.get("error_code", 500)
             desc = data.get("description", "unknown")
             retry_after = (data.get("parameters") or {}).get("retry_after")

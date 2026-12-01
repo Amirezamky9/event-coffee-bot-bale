@@ -22,6 +22,7 @@ from aiogram.types import (
     Message,
     PreCheckoutQuery,
 )
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import keyboards as kb
 from app import texts
@@ -52,7 +53,7 @@ router = Router()
 #   pd:<pid>:<weight>:<qty>
 
 
-async def _check_blocked(session, user_id: int) -> bool:
+async def _check_blocked(session: AsyncSession, user_id: int) -> bool:
     """Return True if user is blocked."""
     user = await accounts.get_user(session, user_id)
     return bool(user and user.is_blocked)

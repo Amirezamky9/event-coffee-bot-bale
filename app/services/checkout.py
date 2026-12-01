@@ -60,6 +60,8 @@ class ProductUnavailableError(Exception):
 class InsufficientStockError(Exception):
     """Raised when requested package quantity exceeds available stock."""
 
+    available_packages: int | None = None
+
 
 async def commit_order(
     session: AsyncSession,
